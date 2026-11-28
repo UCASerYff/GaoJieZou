@@ -27,7 +27,9 @@
 | `lastCruiseAt?`、`routeCityID`、`currentStation?` | 上次巡游资格时间、已选择的路线城市、当前车站快照。 |
 | `journey?` | `id`、`origin`、`destination`、`startedAt`、`arrivesAt`、`reward`、`completed`。已出发但未完成的巡游按原时刻继续，并最多结算一次。 |
 
-车站快照保留 `id,name,english,aliases,countryID,provinceID,province,continent,longitude,latitude,isCustom`。游戏时间采用自 2001-01-01T00:00:00Z 起的 Cocoa 秒，保留小数。已经手工导入过的用户可从经过摘要校验的 1.02 归档原始 `rows` 补种列车。Windows 用 `payloadBase64` 解码，Mac 用 `payload` 解码。没有旧包无需重装。若归档后旧端仍可能使用，能读取原路径时应额外核对当前源。
+车站快照保留 `id,name,english,aliases,countryID,provinceID,province,continent,longitude,latitude,isCustom`。Windows 列车时间使用自 2001-01-01T00:00:00Z 起的 Cocoa 秒，可带小数。正式 macOS 4.13 build 15 使用 `JSONEncoder.dateEncodingStrategy = .iso8601`，将 `lastCruiseAt`、`journey.startedAt` 和 `journey.arrivesAt` 作为 ISO 8601 字符串随元数据写入 SQLite。Mac 接收端兼容有无小数秒的 ISO 8601 字符串以及旧档中的 Cocoa 秒。核对摘要时保留原始 JSON 表示。 [4.13 的日期编码](https://github.com/UCASerYff/GaoJieZou/blob/49d98e1beab7f780e4ee2301055c6ca9fb0e3f56/Integrated/Footprints/Shared/Repository.swift#L6-L7) · [SQLite 写入](https://github.com/UCASerYff/GaoJieZou/blob/49d98e1beab7f780e4ee2301055c6ca9fb0e3f56/Integrated/Footprints/Shared/Repository.swift#L166-L183)
+
+已经手工导入过的用户可从经过摘要校验的 1.02 归档原始 `rows` 补种列车。Windows 用 `payloadBase64` 解码，Mac 用 `payload` 解码。没有旧包无需重装。若归档后旧端仍可能使用，能读取原路径时应额外核对当前源。
 
 接收端为列车保存上次确认的源摘要及写入目标时的进度标识。同源重跑保持目标进度。仅目标玩过时保留目标。仅源变更且目标仍等于首次写入的原始进度时可更新。两端都变更则把两份状态完整保留并报告冲突，等待用户决策。冲突时禁止新增成功回执、覆盖任一状态、或把物资与已领凭据相加。空对象、缺失、未知字段和非法结构须区分，不能把解码失败当作零进度。
 
@@ -40,6 +42,7 @@
 | `schemaVersion`、`platform` | 整数 `2`，平台为 `windows` 或 `mac`。 |
 | `sourceEvidence` | `sqlite` 或 `verified-import`，明确当前证据来自只读旧库还是已核验 1.02 归档。 |
 | `source` | Windows 为归档记录的原 SQLite 规范化绝对路径。Mac 为 `GaoJieZou.mac.sqlite.items`。清理预检独立解析并验证当前用户的标准源目录。仅归档回执中的历史来源信息不能证明现有物理目录。 |
+| `sourceFormat`、`sourcePath` | Mac 特有。格式固定为 `GaoJieZou.mac.sqlite.items`。当前 SQLite 证据记录规范绝对路径，已核验归档证据写入 JSON `null`。 |
 | `fingerprint` | 旧资料归档完整行的 SHA-256，复用各平台 1.02 算法。Windows 对按 `kind,id` 排序的 `{kind,id,storage,payloadBase64}` 数组做 ASCII 紧凑 JSON，字段按上述次序。Mac 复用 1.02 对 `{kind,id,payload}` 的排序键 JSON 编码。 |
 | `footprintFingerprint` | Mac 额外沿用 1.02 的足迹指纹，只在 `meta/main` 排除 `train` 和 `modifiedAt`。本字段不可代替完整源或列车指纹。Windows 不包含此字段。 |
 | `visitIds`、`assets` | 已在重开的目标库核对的显示 ID 及照片 `{name,sha256,size}`。 |
@@ -53,7 +56,9 @@ Windows 和原签名 Mac 分别验证两种更新顺序、丢图后修复、失�
 
 正式源只在实机预检与单独的明确执行时考虑清理。`verified-import`、v1、冲突、源目录或文件标识变化、未知条目和重解析点均禁止删除。两端退出且受系统排他保护后，按当前用户标准路径逐项复核原 SQLite 与已提交 WAL、列车、照片、目录和文件身份。Health、SharedSleep、authority、SourceArchives、节奏本库及其共同父目录均在清理范围之外。清理流程独立于应用、升级及卸载。
 
-以下命令生成包含合成照片、内置城市、四种日期精度、旧行程关联和未结算巡游的 schema 1 测试库。目标路径必须尚不存在。默认固定钟用于确定性测试，实机验证未到站的巡游可预先传入当前 Cocoa 秒。
+Windows 的安装身份由可信正式 GitHub Release 的 SHA-256、MSI 内载荷与实际安装 EXE 的字节比对、Windows Installer 登记及实际功能验收共同绑定。记录 Authenticode 实际状态，存在签名时必须验签。macOS 使用原团队 `5G96498KGJ` 的 Apple Development 签名。具体复核顺序见[一次性清理门禁](footprints-cleanup.md)。
+
+以下命令生成包含合成照片、内置城市、四种日期精度、旧行程关联和未结算巡游的 schema 1 测试库。目标路径必须尚不存在。默认固定钟用于确定性测试，实机验证未到站的巡游可用 `--cocoa-now` 传入当前 Cocoa 秒作为样本时钟。选择 `--platform mac` 时写入与 4.13 一致的 ISO 8601 日期。
 
 ```sh
 python3 Tests/make_footprints_retirement_fixture.py /path/to/new-fixture --platform windows --with-wal

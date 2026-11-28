@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 from base64 import b64decode
 from contextlib import closing
+from datetime import datetime, timedelta, timezone
 from hashlib import sha256
 import json
 from pathlib import Path
@@ -22,6 +23,7 @@ JPEG = b64decode(
 )
 PNG = b64decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=")
 FIXED_TIME = 817460312.125
+COCOA_EPOCH = datetime(2001, 1, 1, tzinfo=timezone.utc)
 
 
 def uid(number: int) -> str:
@@ -30,6 +32,13 @@ def uid(number: int) -> str:
 
 def json_bytes(value) -> bytes:
     return json.dumps(value, ensure_ascii=False, sort_keys=True, separators=(",", ":"), allow_nan=False).encode("utf-8")
+
+
+def stored_time(cocoa_seconds: float, platform: str) -> float | str:
+    if platform == "mac":
+        stamp = COCOA_EPOCH + timedelta(seconds=cocoa_seconds)
+        return stamp.isoformat(timespec="seconds").replace("+00:00", "Z")
+    return cocoa_seconds
 
 
 def city(identifier: str, name: str, longitude: float, latitude: float, *, custom=False) -> dict:
@@ -52,20 +61,25 @@ def generate(root: Path, platform: str, *, with_wal=False, moment=FIXED_TIME) ->
     custom = city("custom-" + uid(9), "合成会场", -122.4, 37.8, custom=True)
     trip_id, linked_photo, orphan_photo = uid(100), uid(200), uid(201)
     visit_ids = [uid(n) for n in range(300, 304)]
+    depart_at = stored_time(moment - 45, platform)
+    arrival_at = stored_time(moment + 215, platform)
     train = {
         "materials": 31, "lifetimeMaterials": 116, "cruiseCount": 7,
         "carriageLevels": {"sleeper": 2, "garden": 1, "observation": 3},
         "carriageOrder": ["observation", "sleeper", "garden"],
         "claimedVisitIDs": visit_ids[:2], "claimedCityIDs": [beijing["id"], wuhan["id"]],
         "claimedPhotoIDs": [linked_photo], "claimedTripIDs": [trip_id], "claimedNoteIDs": visit_ids[:1],
-        "lastCruiseAt": moment - 45, "routeCityID": wuhan["id"], "currentStation": beijing,
-        "journey": {"id": uid(901), "origin": beijing, "destination": wuhan, "startedAt": moment - 45,
-                    "arrivesAt": moment + 215, "reward": 4, "completed": False},
+        "lastCruiseAt": depart_at, "routeCityID": wuhan["id"], "currentStation": beijing,
+        "journey": {"id": uid(901), "origin": beijing, "destination": wuhan, "startedAt": depart_at,
+                    "arrivesAt": arrival_at, "reward": 4, "completed": False},
     }
     meta = {"schema": 1, "datasetVersion": "2026-09-21.1", "residentCityID": beijing["id"],
-            "modifiedAt": moment, "footprintModifiedAt": moment - 300, "train": train}
+            "modifiedAt": stored_time(moment, platform),
+            "footprintModifiedAt": stored_time(moment - 300, platform), "train": train}
     if platform == "windows":
         meta["preferences"] = {"ownerName": "合成资料", "soundEnabled": False, "animationEnabled": True}
+    else:
+        meta.update(visits=[], trips=[], customCities=[], attachments=[])
     visits = []
     for identifier, place, date in zip(visit_ids, [beijing, wuhan, custom, beijing], [
         {"precision": "day", "year": 2024, "month": 8, "day": 17},
@@ -74,10 +88,11 @@ def generate(root: Path, platform: str, *, with_wal=False, moment=FIXED_TIME) ->
     ]):
         visits.append({"id": identifier, "cityID": place["id"], "date": date, "tripID": trip_id,
                        "note": "原足迹备注", "photoIDs": [linked_photo] if not visits else [],
-                       "createdAt": moment - 500, "modifiedAt": moment - 300})
+                       "createdAt": stored_time(moment - 500, platform), "modifiedAt": stored_time(moment - 300, platform)})
 
     records = [("meta", "main", meta), ("city", custom["id"], custom),
-               ("trip", trip_id, {"id": trip_id, "name": "合成旅行", "note": "原旅行备注", "createdAt": moment - 600})]
+               ("trip", trip_id, {"id": trip_id, "name": "合成旅行", "note": "原旅行备注",
+                                  "createdAt": stored_time(moment - 600, platform)})]
     records.extend(("visit", visit["id"], visit) for visit in visits)
     assets = []
     for identifier, content, suffix in (
