@@ -25,7 +25,7 @@
 
 资料目录可用 `GAOJIEZOU_DATA_DIR` 或 `--data-dir` 指定。首次打开空目录时会请求确认后创建。无法安全读取的已有资料会显示相应状态。程序文件与资料目录分开，MSI 卸载保留资料。支持已有 Windows schema 11 和可迁移的旧节奏 JSON。附带模块仅在当前 Integration 权威记录指向支持的库时读取。
 
-旧足迹和旅行列车资料保留在原位置。4.14 退役候选仅打开节奏、健康及共享睡眠资料。历史迁入与清理门禁见[足迹和列车迁入契约](../docs/footprints-retirement-contract.md)。
+旧足迹和旅行列车资料保留在原位置。4.14 退役候选仅打开节奏、健康及共享睡眠资料。历史迁入与清理门禁见[足迹和列车迁入契约](../README.md#footprints-retirement-contract)。
 
 ## 工作台与 Windows 实现
 
