@@ -61,7 +61,6 @@ const fixture=[
   "from pathlib import Path",
   "sys.path.insert(0, str(Path('windows/src').resolve()))",
   "from gaojiezou.store import RhythmStore",
-  "from gaojiezou.footprints import search_cities",
   "r=RhythmStore(Path(sys.argv[1]))",
   "r.create_library()",
   "r.library['coins']=4000",
@@ -70,14 +69,6 @@ const fixture=[
   "r.buy_animal('rabbit')",
   "r.library['fishInventory']['crucian']=1",
   "r.move_to_aquarium('crucian')",
-  "places=[search_cities(query)[0] for query in ('beijing','shanghai')]",
-  "for city in places:",
-  "    r.footprints.save_visit({'cityID':city['id'],'note':'synthetic world fixture'},r.now())",
-  "wuhan=next(city for city in search_cities('wuhan') if city['id']=='cn-420100')",
-  "r.footprints.save_visit({'cityID':wuhan['id'],'date':{'precision':'year','year':2002}},r.now())",
-  "r.footprints.set_resident(places[0]['id'],r.now())",
-  "r.footprints.set_train_route(places[1]['id'],r.now())",
-  "r.footprints.upgrade_carriage('sleeper')",
   "r.save()"
 ].join("\n");
 
@@ -126,7 +117,9 @@ try {
       const id=++next;
       const deadline=setTimeout(()=>{
         inflight.delete(id);
-        reject(Error("Edge did not answer "+method+" within 45 seconds."));
+        const target=params.expression || params.url;
+        const context=target ? " ("+target.slice(0,180)+")" : "";
+        reject(Error("Edge did not answer "+method+context+" within 45 seconds."));
       },45000);
       inflight.set(id,{resolve,reject,deadline});
       channel.send(JSON.stringify({id,method,params}));
@@ -166,8 +159,11 @@ try {
   await cdp("Page.navigate",{url:base+"/"});
   await until("window.Gao?.state?.status==='ready'");
 
-  assert.equal(await js("Gao.state.version"),"4.13+7");
+  assert.equal(await js("Gao.state.version"),"4.14+8");
   assert.equal(await js("document.querySelector('.navigation-rail [aria-current=page]').dataset.go"),"today");
+  assert.deepEqual(await js("[...document.querySelectorAll('#workspaces [data-go]')].map(node=>node.dataset.go)"),
+    ["today","rhythm","health","playground"]);
+  assert.equal(await js("document.querySelectorAll('[data-action=quick-visit]').length"),0);
   for (const [width, markSize] of [[1280, 34], [605, 28]]) {
     for (const deviceScaleFactor of [1, 1.25, 1.5, 1.75, 2]) {
       await cdp("Emulation.setDeviceMetricsOverride",{width,height:840,deviceScaleFactor,mobile:false});
@@ -301,24 +297,12 @@ try {
   await js("Gao.act('/api/settings',{appearance:'light'})");
   await go("index");
   await screenshot("core-playground-light");
-
-  await js("Gao.go('footprints','map')");
-  await until("document.querySelector('#fp-atlas')?.width > 300");
-  await js("const year=document.querySelector('#fp-map-year');year.value='2002';year.dispatchEvent(new Event('change'));");
-  await js("const query=document.querySelector('#fp-map-search');query.value='wuhan';query.dispatchEvent(new Event('input',{bubbles:true}));");
-  await until("!!document.querySelector('[data-fp-choose=cn-420100]')");
-  await click('[data-fp-choose="cn-420100"]');
-  await click('[data-fp-action="export"]');
-  await until("document.querySelector('#fp-export-map')?.width===2280");
-  const ochrePixels=await js([
-    "const canvas=document.querySelector('#fp-export-map');",
-    "const bytes=canvas.getContext('2d').getImageData(0,0,canvas.width,canvas.height).data;",
-    "const hex=getComputedStyle(canvas).getPropertyValue('--fp-map-visited').trim();",
-    "const [r,g,b]=[1,3,5].map(i=>parseInt(hex.slice(i,i+2),16));",
-    "let matching=0;for(let i=0;i<bytes.length;i+=4)if(bytes[i]===r&&bytes[i+1]===g&&bytes[i+2]===b)matching++;matching;"
-  ].join(""));
-  assert(ochrePixels>40,"The exported visit pin obscured Wuhan's prefecture fill.");
-  await click("#editor [data-close]");
+  assert.deepEqual(await js("[...document.querySelectorAll('.game-entry')].map(node=>node.dataset.go || node.dataset.action)"),
+    ["playground/farm","playground/pasture","playground/fishing","estate:open-aquarium","playground/island"]);
+  for (const asset of ["footprints-ui.css","footprints-ui.js","train-world.js","footprints-atlas.json","footprints-prefectures.json"]) {
+    const response=await fetch(base+"/"+asset,{signal:AbortSignal.timeout(8000)});
+    assert.equal(response.status,404,asset);
+  }
 
   await go("farm");await modeReady("farm");
   let point=await planePoint("farm",-4.24,0,-4.90);
@@ -355,17 +339,13 @@ try {
   await click("#editor [data-close]");
 
   await go("island");await modeReady("island");await screenshot("island-150");
-  await go("train");await modeReady("train");
-  await key(canvasMode("train"),"PageDown");await key(canvasMode("train"),"PageDown");await key(canvasMode("train"),"Enter");
-  await until('!!document.querySelector(".fp-3d-info [data-action=train-interior]")');
-  await click('[data-action="train-interior"]');await modeReady("train-interior");await screenshot("train-carriage-150");
-  await click("#editor [data-close]");await until('!document.querySelector("#editor").open');
-  await screenshot("train-station-150");
-  await click('[data-fp-action="depart"]');
-  await until("Gao.state.footprints.train.journey?.completed===false");await modeReady("train");
-  const moving=await screenshot("train-motion-150");
-  await delay(400);
-  assert(!moving.equals(await screenshot("train-motion-next")),"Train did not move.");
+
+  for (const retired of ["gaozuji://map","gaojiezou://footprints/train"]) {
+    await cdp("Page.navigate",{url:base+"/?route="+encodeURIComponent(retired)});
+    await until("window.Gao?.state?.status==='ready'");
+    assert.equal(await js("Gao.page"),"today");
+    assert.equal(await js("typeof window.FootprintsUI"),"undefined");
+  }
 
   await cdp("Page.addScriptToEvaluateOnNewDocument",{source:"const old=HTMLCanvasElement.prototype.getContext;HTMLCanvasElement.prototype.getContext=function(type,...args){return type==='webgl'?null:old.call(this,type,...args)};"});
   await cdp("Page.navigate",{url:base+"/?route=gaojiezou://farm"});
@@ -373,7 +353,7 @@ try {
   assert.equal(await js("!!document.querySelector('.gao-world-canvas')"),false,"3D fallback was not exercised.");
   assert.deepEqual(errors,[]);
   await js('Gao.api("/api/shutdown",{})');
-  console.log("Desktop workbench, focus, check-ins, sleep, chores, goals, linked actions, trends, weekly review, preferences, widget routing, offline map export and six WebGL scenes passed.");
+  console.log("Desktop workbench, focus, check-ins, sleep, chores, goals, linked actions, trends, weekly review, preferences, widget routing, five WebGL scenes and retired UI checks passed.");
 } finally {
   await cleanup();
 }

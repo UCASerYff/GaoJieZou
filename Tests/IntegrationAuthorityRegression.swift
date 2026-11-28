@@ -34,6 +34,27 @@ private enum FixtureFailure: Error { case interrupted }
         try seedFixture(canonical)
         let original = try SharedSleepStore()
         try expect(try original.records().map(\.id) == ["sleep-original"])
+        try expect(try RhythmIntegrationPaths.moduleDirectory("footprints").lastPathComponent == "Footprints")
+        try expect(try Data(contentsOf: file) == bytes)
+
+        let originalFootprints = integration.appendingPathComponent("Modules/Footprints/footprints.sqlite")
+        let footprintSentinel = Data("synthetic retained footprint and train state".utf8)
+        try footprintSentinel.write(to: originalFootprints)
+        var healthOnly = authority
+        healthOnly["modulePaths"] = ["health": "Modules/Health"]
+        healthOnly["sourceRevisions"] = ["health": String(repeating: "a", count: 64)]
+        let healthBytes = try JSONSerialization.data(withJSONObject: healthOnly)
+        try healthBytes.write(to: file, options: .atomic)
+        try expect(try RhythmIntegrationPaths.moduleDirectory("health").lastPathComponent == "Health")
+        try expect(try SharedSleepStore().records().map(\.id) == ["sleep-original"])
+        try refuses { _ = try RhythmIntegrationPaths.moduleDirectory("footprints") }
+        try expect(try Data(contentsOf: originalFootprints) == footprintSentinel)
+        try expect(try Data(contentsOf: file) == healthBytes)
+        var foreign = authority
+        foreign["modulePaths"] = ["health": "Modules/Health", "footprints": "Modules/Other"]
+        try JSONSerialization.data(withJSONObject: foreign).write(to: file, options: .atomic)
+        try refuses { _ = try RhythmIntegrationPaths.authority() }
+        try bytes.write(to: file, options: .atomic)
 
         let lock = group.appendingPathComponent(".rhythm-integration-writers.lock")
         try RhythmIntegrationPaths.withWriterLease {

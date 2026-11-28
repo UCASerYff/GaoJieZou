@@ -261,7 +261,7 @@ import UniformTypeIdentifiers
     func reset(all: Bool) {
         let alert=NSAlert(); alert.alertStyle = .warning
         alert.messageText=all ? t("删除全部健康资料？","Delete all health data?") : t("重新开始岛屿？","Reset your island?")
-        alert.informativeText=all ? t("将删除健康记录与岛屿。共同睡眠、节奏、足迹与外部导出文件保留；必要奖励去重标记保留，旧记录不会重新发奖。此操作不可撤销。","Deletes health records and island. Shared sleep, Rhythm, Footprints and external exports remain. Reward deduplication markers remain so old entries grant no new rewards. Cannot be undone.") : t("健康记录与模板保留。岛屿归零；今日已领取的奖励额度保留，旧记录不会重新发奖。","Keeps health records, templates and today's reward limits. Resets island progress.")
+        alert.informativeText=all ? t("将删除健康记录与岛屿。共同睡眠、节奏与外部导出文件保留；必要奖励去重标记保留，旧记录不会重新发奖。此操作不可撤销。","Deletes health records and island. Shared sleep, Rhythm and external exports remain. Reward deduplication markers remain so old entries grant no new rewards. Cannot be undone.") : t("健康记录与模板保留。岛屿归零；今日已领取的奖励额度保留，旧记录不会重新发奖。","Keeps health records, templates and today's reward limits. Resets island progress.")
         alert.addButton(withTitle:t("取消","Cancel")); alert.addButton(withTitle:all ? t("删除全部","Delete all") : t("重置岛屿","Reset island"))
         guard alert.runModal() == .alertSecondButtonReturn else { return }
         if all {

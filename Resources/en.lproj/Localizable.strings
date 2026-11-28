@@ -739,7 +739,6 @@
 // V4.10 single main navigation
 "健康管理" = "Health";
 "节奏、健康与旅途" = "Rhythm, health and travel";
-"旅行足迹" = "Travel";
 "今日概览" = "Health Overview";
 "快速事项" = "Quick Events";
 "喝水记录" = "Water Records";
@@ -751,8 +750,6 @@
 "地图" = "Map";
 "旅行" = "Trips";
 "时间轴" = "Timeline";
-"常驻城市" = "Home City";
-"旅行列车" = "Travel Train";
 "查看今天的健康记录与目标" = "Today's health records and goals";
 "记录日常健康事项" = "Log everyday health events";
 "查看与记录每日饮水" = "View and log water intake";
@@ -762,8 +759,3 @@
 "查看与记录体重" = "View and log weight";
 "回顾健康记录与趋势" = "Review health records and trends";
 "照料小岛，管理活力与物资" = "Care for your island and manage energy and supplies";
-"点亮走过的地方并查看照片" = "Explore visited places and photos";
-"整理旅行与足迹" = "Organize trips and places";
-"按时间回顾足迹" = "Review places over time";
-"管理常驻城市" = "Manage your home city";
-"规划列车线路，管理车厢与物资" = "Plan train routes and manage carriages and supplies";

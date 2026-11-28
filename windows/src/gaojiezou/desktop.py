@@ -27,7 +27,7 @@ ROUTES = (
     "", "focus", "sleep", "habits", "chores", "longGoals", "shortActions", "statistics",
     "health", "health/records", "health/trends", "health/events", "health/island",
     "health/water", "health/sleep", "health/meal", "health/exercise", "health/weight",
-    "footprints", "footprints/trips", "footprints/timeline", "footprints/resident-city", "footprints/train",
+    None, None, None, None, None,  # Retired slots keep the WM_APP route indices stable.
     "farm", "pasture", "fishing", "today",
 )
 DISPLAY_GUID = uuid.UUID("2b84c20e-ad23-4ddf-93db-05ffbd7efca5").bytes_le
@@ -48,15 +48,12 @@ def route_index(uri: str | None) -> int:
     parsed = urlsplit(uri)
     if parsed.query or parsed.fragment or parsed.username or parsed.password:
         raise ValueError("不支持的搞节奏链接。")
-    aliases = {"gaojiankang": "health", "gaozuji": "footprints"}
     path = (parsed.netloc + parsed.path).strip("/").lower()
-    if parsed.scheme in aliases:
-        path = "/".join(segment for segment in (aliases[parsed.scheme], path) if segment)
+    if parsed.scheme == "gaojiankang":
+        path = "/".join(segment for segment in ("health", path) if segment)
     elif parsed.scheme != "gaojiezou":
         raise ValueError("不支持的搞节奏链接。")
-    path = {"health/overview": "health", "health/game": "health/island",
-            "footprints/map": "footprints", "footprints/game": "footprints/train",
-            "footprints/residentcity": "footprints/resident-city", "footprints/home": "footprints/resident-city"}.get(path, path)
+    path = {"health/overview": "health", "health/game": "health/island"}.get(path, path)
     by_name = {name.lower(): i for i, name in enumerate(ROUTES) if name}
     try:
         return by_name[path]
@@ -67,8 +64,11 @@ def route_index(uri: str | None) -> int:
 def open_window(url: str, route: int = 0) -> bool:
     import webbrowser
 
+    destination = ROUTES[route]
+    if destination is None:
+        return False
     separator = "&" if "?" in url else "?"
-    target = url if route == 0 else f"{url}{separator}route={quote('gaojiezou://' + ROUTES[route], safe='')}"
+    target = f"{url}{separator}route={quote('gaojiezou://' + destination, safe='')}" if destination else url
     return webbrowser.open(target)
 
 
@@ -346,12 +346,15 @@ class WindowsDesktop:
     def _show_main(self, route: int = 0) -> None:
         if not self.allow_main:
             return
+        destination = ROUTES[route]
+        if destination is None:
+            return
         if self.browser is None:
             if executable := find_edge():
                 self.browser = EdgeWindow(executable, relaunch=self.relaunch)
         target = self.server.url + f"?desktop={self.server.window_revision}"
         if self.browser is not None:
-            link = "gaojiezou://" + ROUTES[route] if route else ""
+            link = "gaojiezou://" + destination if destination else ""
             edge_target = target + "&route=" + quote(link, safe="") if link else target
             try:
                 if self.browser.show(edge_target) and link:

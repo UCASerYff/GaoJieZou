@@ -118,5 +118,4 @@ def _print_counts(store: RhythmStore) -> None:
     for key in ("habits", "chores", "focusRecords", "sleepRecords", "longGoals", "shortActions", "coins", "bait"):
         print(f"{key}={counts.get(key)}")
     print(f"health={'yes' if counts['health'] else 'no'}")
-    print(f"footprints={'yes' if counts['footprints'] else 'no'}")
     print(f"sharedSleep={'yes' if counts['sharedSleep'] else 'no'}")

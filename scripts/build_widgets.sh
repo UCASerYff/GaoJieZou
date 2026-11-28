@@ -19,14 +19,11 @@ cp "$ROOT/WidgetExtension/Info.plist" "$BUILD/PlugIns/GaoJieZouWidgets.appex/Con
 /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString $VERSION" "$BUILD/PlugIns/GaoJieZouWidgets.appex/Contents/Info.plist"
 /usr/libexec/PlistBuddy -c "Set :CFBundleVersion $NUMBER" "$BUILD/PlugIns/GaoJieZouWidgets.appex/Contents/Info.plist"
 
-# Each migrated widget keeps its own target, while the one host owns all three.
-for source in Health Footprints; do
-    if [[ "$source" == Health ]]; then target=GaoJianKangWidgets; else target=RhythmFootprintsWidgets; fi
-    folder="$ROOT/Integrated/$source/Widgets"
-    xcodebuild -quiet -project "$folder/$target.xcodeproj" -target "$target" -configuration Release CODE_SIGNING_ALLOWED=NO ARCHS=arm64 ONLY_ACTIVE_ARCH=YES SYMROOT="$BUILD/integrated-$source-widget-products" OBJROOT="$BUILD/integrated-$source-widget-objects" CLANG_MODULE_CACHE_PATH="$BUILD/widget-cache" build
-    product="$BUILD/PlugIns/Rhythm${source}Widgets.appex"
-    ditto "$BUILD/integrated-$source-widget-products/Release/$target.appex" "$product"
-    cp "$folder/Info.plist" "$product/Contents/Info.plist"
-    /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString $VERSION" "$product/Contents/Info.plist"
-    /usr/libexec/PlistBuddy -c "Set :CFBundleVersion $NUMBER" "$product/Contents/Info.plist"
-done
+folder="$ROOT/Integrated/Health/Widgets"
+target=GaoJianKangWidgets
+xcodebuild -quiet -project "$folder/$target.xcodeproj" -target "$target" -configuration Release CODE_SIGNING_ALLOWED=NO ARCHS=arm64 ONLY_ACTIVE_ARCH=YES SYMROOT="$BUILD/integrated-Health-widget-products" OBJROOT="$BUILD/integrated-Health-widget-objects" CLANG_MODULE_CACHE_PATH="$BUILD/widget-cache" build
+product="$BUILD/PlugIns/RhythmHealthWidgets.appex"
+ditto "$BUILD/integrated-Health-widget-products/Release/$target.appex" "$product"
+cp "$folder/Info.plist" "$product/Contents/Info.plist"
+/usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString $VERSION" "$product/Contents/Info.plist"
+/usr/libexec/PlistBuddy -c "Set :CFBundleVersion $NUMBER" "$product/Contents/Info.plist"

@@ -23,14 +23,18 @@ git -C "$repo" archive "$revision" | tar -xf - -C "$source_root"
 export TMPDIR="$scratch/tmp/"
 export GAOJIEZOU_DATA_DIR="$scratch/data"
 
-for regression in workspace_navigation background_focus focus_status; do
+for regression in workspace_navigation integration_authority background_focus focus_status; do
     printf '\nRunning %s regression\n' "$regression"
     zsh "$source_root/scripts/test_$regression.sh"
 done
 printf '\nRunning weekly_review regression\n'
 bash "$source_root/scripts/test_weekly_review.sh"
+for regression in host_external_event_contract install_widget_registration macos_bundle_retirement no_backup_ui workspace_ui_refinements; do
+    python3 -B "$source_root/Tests/test_$regression.py"
+done
 
 zsh "$source_root/scripts/build.sh" --verify-unsigned
+python3 "$source_root/scripts/check_macos_bundle.py" "$source_root/build.verify.noindex/搞节奏.app" --check-linkage
 python3 -I - "$source_root/build.verify.noindex/搞节奏.app" <<'PY'
 from pathlib import Path
 import plistlib
@@ -44,7 +48,7 @@ def verify_bundle(plist_path, executable_dir, identifier, kind, executable_name)
     assert (metadata['CFBundleIdentifier'], metadata['CFBundlePackageType'], metadata['CFBundleExecutable']) == (
         identifier, kind, executable_name
     ), (plist_path, metadata)
-    assert (metadata['CFBundleShortVersionString'], metadata['CFBundleVersion']) == ('4.13', '15'), plist_path
+    assert (metadata['CFBundleShortVersionString'], metadata['CFBundleVersion']) == ('4.14', '16'), plist_path
     executable = executable_dir / executable_name
     archs = subprocess.check_output(['xcrun', 'lipo', '-archs', str(executable)], text=True).split()
     assert archs == ['arm64'], (executable, archs)
@@ -63,7 +67,6 @@ verify_bundle(contents / 'Info.plist', contents / 'MacOS', prefix, 'APPL', 'GaoJ
 frameworks = {
     'Rhythm': '.framework',
     'RhythmHealth': '.integrated.health.framework',
-    'RhythmFootprints': '.integrated.footprints.framework',
 }
 for name, identifier_suffix in frameworks.items():
     version_dir = contents / 'Frameworks' / f'{name}.framework' / 'Versions' / 'A'
@@ -72,7 +75,6 @@ for name, identifier_suffix in frameworks.items():
 widgets = (
     ('GaoJieZouWidgets', '.widgets', 'GaoJieZouWidgets'),
     ('RhythmHealthWidgets', '.health.widgets', 'GaoJianKangWidgets'),
-    ('RhythmFootprintsWidgets', '.footprints.widgets', 'RhythmFootprintsWidgets'),
 )
 for bundle_name, identifier_suffix, executable_name in widgets:
     widget = contents / 'PlugIns' / f'{bundle_name}.appex' / 'Contents'

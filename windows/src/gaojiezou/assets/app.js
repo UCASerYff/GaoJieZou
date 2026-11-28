@@ -12,12 +12,9 @@
     health: ["健康", "heart", "照顾身体，不必成为负担。", [
       ["overview", "今日", "heart"], ["records", "全部记录", "list"], ["trends", "统计趋势", "chart"], ["events", "快速事项", "grid"]
     ]],
-    footprints: ["足迹", "map", "走过的地方，都有故事。", [
-      ["map", "地图", "map"], ["trips", "旅行", "case"], ["timeline", "时间轴", "clock"]
-    ]],
     playground: ["乐园", "leaf", "认真生活，也尽情生长。", [
       ["farm", "农场", "leaf"], ["pasture", "牧场", "paw"], ["fishing", "渔场", "fish"],
-      ["island", "荒岛生活", "tree"], ["train", "旅行列车", "train"]
+      ["island", "荒岛生活", "tree"]
     ]]
   };
   const shapes = {
@@ -40,7 +37,6 @@
     paw: '<ellipse cx="5" cy="9" rx="2" ry="3"/><ellipse cx="9" cy="5" rx="2" ry="3"/><ellipse cx="15" cy="5" rx="2" ry="3"/><ellipse cx="19" cy="9" rx="2" ry="3"/><path d="M12 11c3 0 7 5 7 7 0 3-4 3-7 1-3 2-7 2-7-1 0-2 4-7 7-7Z"/>',
     fish: '<path d="M2 12s4-5 9-5 7 5 7 5l4-4v8l-4-4s-2 5-7 5-9-5-9-5Z"/><circle cx="7" cy="11" r=".6"/>',
     tree: '<path d="m12 2 5 7h-2l5 6h-3l4 4H3l4-4H4l5-6H7Zm0 17v3"/>',
-    train: '<rect x="5" y="3" width="14" height="15" rx="3"/><path d="M5 11h14m-12 7-3 4m13-4 3 4M8 15h1m6 0h1M12 3v8"/>',
     plus: '<path d="M12 5v14M5 12h14"/>',
     bolt: '<path d="m13 2-9 12h7l-1 8 10-12h-7Z"/>',
     water: '<path d="M12 2S5 11 5 15a7 7 0 0 0 14 0c0-4-7-13-7-13Z"/>',
@@ -62,7 +58,7 @@
   const aliases = {
     "sun.max.fill": "sun", "checkmark.circle.fill": "check", "flag.checkered": "flag", "tray.full.fill": "tray",
     "heart.fill": "heart", "moon.stars.fill": "moon", "leaf.fill": "leaf", "drop.fill": "water", "fork.knife": "meals",
-    "figure.walk": "exercise", "pawprint.fill": "paw", "fish.fill": "fish", "tram.fill": "train", "map.fill": "map",
+    "figure.walk": "exercise", "pawprint.fill": "paw", "fish.fill": "fish", "map.fill": "map",
     "chart.bar.xaxis": "chart", "chevron.left": "left", "chevron.right": "right", "arrow.up.right": "diagonal",
     "book.fill": "list", "bolt.fill": "bolt", "checkmark": "check", "circle.fill": "coin", "house.fill": "home",
     "calendar": "grid", "bed.double.fill": "moon", "location.fill": "map", "plus.circle.fill": "plus",
@@ -73,7 +69,7 @@
     "scalemass.fill": "weight", "figure.run": "exercise", "circle.dashed": "circle", "arrow.up.right": "diagonal"
   };
   const english = {
-    "节奏":"Rhythm", "健康":"Health", "足迹":"Footprints", "乐园":"Playground", "今日":"Today",
+    "节奏":"Rhythm", "健康":"Health", "乐园":"Playground", "今日":"Today",
     "全部记录":"All records", "统计趋势":"Trends", "快速事项":"Quick events", "地图":"Map", "旅行":"Trips",
     "时间轴":"Timeline", "常驻城市":"Home city", "记下足迹":"Record a visit", "健康记录":"Health records",
     "把今天，过成自己的节奏。":"Make today your own rhythm.", "认真生活，也尽情生长。":"Live well and enjoy growing.",
@@ -218,15 +214,14 @@
   function focusedControl() {
     const control = document.activeElement;
     if (!control || control === document.body || editor.contains(control)) return null;
-    for (const name of ["id","data-go","data-action","data-health-action","data-fp-action",
+    for (const name of ["id","data-go","data-action","data-health-action",
       "data-review-week","data-review-day","data-review-days","data-review-retry","name"]) {
       const value = control.getAttribute(name);
       if (!value) continue;
-      const detail = control.getAttribute("data-value") || control.getAttribute("data-fp-value");
-      const key = control.hasAttribute("data-value") ? "data-value" : "data-fp-value";
+      const detail = control.getAttribute("data-value");
       const region = control.closest("#workspaces,.subtabs,#rail-actions,#toolbar,main");
       const prefix = region?.id ? "#"+CSS.escape(region.id)+" " : region?.classList.contains("subtabs") ? ".subtabs " : "";
-      return prefix+"["+name+'="'+CSS.escape(value)+'"]'+(detail ? "["+key+'="'+CSS.escape(detail)+'"]' : "");
+      return prefix+"["+name+'="'+CSS.escape(value)+'"]'+(detail ? '[data-value="'+CSS.escape(detail)+'"]' : "");
     }
     return null;
   }
@@ -295,15 +290,11 @@
       const kind = ["water","sleep","meal","exercise","weight"].includes(target);
       if (["island","game"].includes(target)) go("playground", "island");
       else go("health", kind ? "records-" + target : ["records","events","trends"].includes(target) ? target : "overview");
-    } else if (url.protocol === "gaozuji:" || host === "footprints") {
-      if (["train","game"].includes(target)) go("playground","train");
-      else go("footprints", ["trips","timeline"].includes(target) ? target :
-        ["resident-city","residentcity","home"].includes(target) ? "resident" : "map");
     } else if (url.protocol === "gaojiezou:") {
       const rhythm = {longgoals:"goals",shortactions:"actions",focus:"focus",sleep:"sleep",habits:"habits",chores:"chores",statistics:"statistics"};
       if (rhythm[host]) go("rhythm",rhythm[host]);
       else if (["farm","pasture","fishing"].includes(host)) go("playground",host);
-      else go("today");
+      else if (host === "today") go("today");
     }
   }
   function menu(glyph, label, actions) {
@@ -335,18 +326,15 @@
     const quick = button(t("工作专注","Focus"),{go:"rhythm/focus",icon:"play"}) +
       button(t("记录睡眠","Log sleep"),{action:"rhythm:sleep-entry",icon:"moon"}) +
       button(t("日常打卡","Habits"),{go:"rhythm/habits",icon:"check"}) +
-      button(t("健康记录","Health records"),{go:"health",icon:"heart"}) +
-      button(t("记下足迹","Record a visit"),{action:"quick-visit",icon:"map"});
+      button(t("健康记录","Health records"),{go:"health",icon:"heart"});
     document.querySelector("#toolbar").innerHTML = (state.status === "ready" ? menu("plus",t("记录","Record"),quick) : "") +
       menu("more",t("更多","More"),'<div class="compact-tools">'+settingsButton+widgetsButton+'</div>'+
         button(t("退出","Quit"),{action:"quit",icon:"right"}));
     const bar = document.querySelector("#subbar");
     bar.hidden = page === "today" || (page === "playground" && section === "index");
     if (bar.hidden) { bar.innerHTML = ""; return; }
-    const tabs = [...sections[page][3]];
-    if (page === "footprints" && section === "resident") tabs.push(["resident","常驻城市","home"]);
-    const trailing = page === "footprints" ? window.FootprintsUI?.actions?.(section) :
-      page === "health" ? window.HealthUI?.actions?.(section) : "";
+    const tabs = sections[page][3];
+    const trailing = page === "health" ? window.HealthUI?.actions?.(section) : "";
     bar.innerHTML = (page === "playground" ? button(t("乐园"),{go:"playground",icon:"left",className:"plain sub-back"}) : "") +
       '<nav class="subtabs" aria-label="' + localized("工作台栏目","Workspace sections") + '">' + tabs.map(([id,label,glyph]) =>
         navButton(page + "/" + id,label,glyph,section === id || section.startsWith(id + "-"),"tab")).join("") +
@@ -354,7 +342,7 @@
   }
   function fingerprint() {
     const localClock = state?.clock ? localDay(state.clock) : "";
-    return JSON.stringify([state.status,state.notice,state.sleepSyncError,state.library,state.settings,state.health,state.footprints,state.cast,localClock]);
+    return JSON.stringify([state.status,state.notice,state.sleepSyncError,state.library,state.settings,state.health,state.cast,localClock]);
   }
   function render() {
     if (!state) return;
@@ -373,10 +361,9 @@
     } else {
       let module = window.RhythmUI;
       if (page === "today" && section === "review") module = window.ReviewUI;
-      else if (page === "footprints" || section === "train") module = window.FootprintsUI;
       else if (page === "health" || section === "island") module = window.HealthUI;
       else if (page === "playground") module = window.EstateUI;
-      const integrated = module === window.HealthUI || module === window.FootprintsUI;
+      const integrated = module === window.HealthUI;
       const content = module?.render(section) || empty(t("该页面暂不可用。","This page is unavailable."));
       app.innerHTML = (state.notice ? '<aside class="workspace-warning">' + esc(state.notice) + "</aside>" : "") +
         (integrated ? '<div class="integrated-workspace">' + content + "</div>" : content);
@@ -393,7 +380,6 @@
   function tick() {
     window.RhythmUI?.tick?.();
     window.EstateUI?.tick?.();
-    window.FootprintsUI?.tick?.();
   }
   async function refresh({onlyChange = false} = {}) {
     if (pending) return;
@@ -495,10 +481,6 @@
     if (action === "close" && !editor.querySelector("form").dataset.saving) closeModal();
     if (action === "create") await act("/api/library/create");
     if (action === "settings") settings();
-    if (action === "quick-visit" && state?.status==="ready") {
-      go("footprints","map");
-      window.FootprintsUI?.openVisit?.();
-    }
     if (action === "retry-load") bootstrap();
     if (action === "widgets") await act("/api/platform/widgets",{},{render:false});
     if (action === "diagnostics") await download("/api/export/diagnostics.txt","Rhythm-diagnostics.txt");

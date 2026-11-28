@@ -1,4 +1,4 @@
-"""节奏资料门面：专注、睡眠、打卡、目标、庄园，以及健康和足迹的打开方式。"""
+"""节奏资料门面：专注、睡眠、打卡、目标、庄园和健康。"""
 
 from __future__ import annotations
 
@@ -14,7 +14,6 @@ from pathlib import Path
 
 from gaojiezou import catalog, library
 from gaojiezou.errors import AppError
-from gaojiezou.footprints import FootprintStore
 from gaojiezou.health import HealthStore
 from gaojiezou.sleepstore import SharedSleep, merge_credits
 from gaojiezou.timeutil import add_days, cocoa, day_key, from_cocoa, in_zone, start_of_day, swift_weekday
@@ -23,9 +22,10 @@ from gaojiezou.version import MARKETING_VERSION, VERSION_LABEL, WINDOWS_BUILD
 AUTHORITY = {
     "schemaVersion": 1,
     "state": "active",
-    "modulePaths": {"health": "Modules/Health", "footprints": "Modules/Footprints"},
+    "modulePaths": {"health": "Modules/Health"},
     "sharedSleepPath": "SharedSleep",
 }
+LEGACY_MODULE_PATHS = {**AUTHORITY["modulePaths"], "footprints": "Modules/Footprints"}
 FISH_BITE_DURATION = 5.0
 
 
@@ -54,7 +54,6 @@ class RhythmStore:
         self._sleep_authority_token = None
         self.shared_sleep_records: list[dict] = []
         self.health = HealthStore(self.directory / "Integration" / "Modules" / "Health", self.tz)
-        self.footprints = FootprintStore(self.directory / "Integration" / "Modules" / "Footprints")
         self.cast: dict | None = None
         self._load()
 
@@ -937,7 +936,6 @@ class RhythmStore:
             "coins": library_doc.get("coins"),
             "bait": library_doc.get("bait"),
             "health": self.health.available,
-            "footprints": self.footprints.available,
             "sharedSleep": self.sleep.available,
         }
 
@@ -946,14 +944,11 @@ class RhythmStore:
         if self.status == "ready":
             self.synchronize_sleep_records(moment)
         health = None
-        footprints = None
         if self.health.state is not None:
             health = self.health.summary(moment)
             health["trends"] = __import__("gaojiezou.health", fromlist=["trends"]).trends(self.health.state, moment, self.tz, 7)
             health["sleepRecords"] = self.shared_sleep_records
             health["sleepSyncError"] = self.sleep_sync_error
-        if self.footprints.journal is not None:
-            footprints = self.footprints.summary()
         current, longest = self.habit_streaks() if self.library else (0, 0)
         estate = {}
         if self.library:
@@ -983,7 +978,6 @@ class RhythmStore:
             "habitStreaks": {"current": current, "longest": longest},
             "estate": estate,
             "health": health,
-            "footprints": footprints,
             "catalog": {
                 "crops": [{"id": row[0], "name": row[1], "emoji": row[2], "minutes": row[3], "seed": row[4], "sell": row[5]} for row in catalog.CROPS],
                 "animals": [{"id": row[0], "name": row[1], "emoji": row[2], "product": row[3], "buy": row[4], "value": row[5],
@@ -1028,26 +1022,32 @@ class RhythmStore:
     def _open_modules(self) -> None:
         authority = self.directory / "Integration" / "authority.json"
         if not authority.exists():
-            self.notice = (self.notice + " " if self.notice else "") + "未找到 Integration/authority.json，健康、足迹和共享睡眠未新建。"
+            self.notice = (self.notice + " " if self.notice else "") + "未找到 Integration/authority.json，健康和共享睡眠未新建。"
             return
         try:
-            self._require_sleep_authority()
+            self._validate_sleep_authority()
         except AppError as exc:
             self.sleep_sync_error = exc.message
-        for module in (self.health, self.footprints):
-            if module.available:
-                try:
-                    module.open_existing()
-                    if module is self.footprints:
-                        self.footprints.prepare_station()
-                except AppError as exc:
-                    self.notice = (self.notice + " " if self.notice else "") + exc.message
+            return
+        try:
+            self.sleep.open_existing()
+        except AppError as exc:
+            self.sleep_sync_error = exc.message
+        if self.health.available:
+            try:
+                self.health.open_existing()
+            except AppError as exc:
+                self.notice = (self.notice + " " if self.notice else "") + exc.message
 
     def _validate_sleep_authority(self) -> None:
         authority = self.directory / "Integration" / "authority.json"
         try:
             data = json.loads(authority.read_bytes())
-            if not isinstance(data, dict) or any(data.get(key) != value for key, value in AUTHORITY.items()):
+            if (not isinstance(data, dict) or type(data.get("schemaVersion")) is not int
+                    or data["schemaVersion"] != AUTHORITY["schemaVersion"]
+                    or data.get("state") != AUTHORITY["state"]
+                    or data.get("sharedSleepPath") != AUTHORITY["sharedSleepPath"]
+                    or data.get("modulePaths") not in (AUTHORITY["modulePaths"], LEGACY_MODULE_PATHS)):
                 raise ValueError("authority")
             token = (True, data.get("transactionID"))
             if self._sleep_authority_token is not None and token != self._sleep_authority_token:
@@ -1067,8 +1067,6 @@ class RhythmStore:
         library.atomic_write(root / "authority.json", library.dumps(AUTHORITY))
         self.sleep.create_fresh()
         self.health.create_fresh(now)
-        self.footprints.create_fresh(now)
-        self.footprints.prepare_station()
 
     def _write_settings(self) -> None:
         if not self.settings_protected:

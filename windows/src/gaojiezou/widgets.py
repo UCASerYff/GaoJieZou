@@ -1,16 +1,14 @@
-"""Live desktop widgets for Rhythm, Health, and Footprints on Windows."""
+"""Live desktop widgets for Rhythm and Health on Windows."""
 
 from __future__ import annotations
 
 import calendar
 import gc
-import json
 import math
 import re
 import threading
 import tkinter as tk
 from datetime import date
-from functools import lru_cache
 from tkinter import font as tkfont, ttk
 from typing import NamedTuple
 
@@ -22,12 +20,12 @@ from gaojiezou.timeutil import from_cocoa
 
 TABS = (
     ("今日指标", "Today"), ("月度总览", "Month"), ("长期目标", "Goals"),
-    ("健康日常", "Health"), ("事项月历", "Events"), ("足迹地图", "Footprints"),
+    ("健康日常", "Health"), ("事项月历", "Events"),
 )
 OPEN_TARGETS = (
     ("today", ("打开今天", "Open Today")), ("today", ("打开搞节奏", "Open Rhythm")),
     ("longGoals", ("打开长期目标", "Open goals")), ("health", ("打开健康", "Open Health")),
-    ("health/events", ("打开健康事项", "Open events")), ("footprints", ("打开足迹地图", "Open map")),
+    ("health/events", ("打开健康事项", "Open events")),
 )
 
 
@@ -41,24 +39,17 @@ class WidgetColors(NamedTuple):
     accent: str
     accent_on: str
     soft: str
-    water: str
-    land: str
-    visited: str
-    coast: str
-    marker: str
     heat: tuple[str, ...]
 
 
 LIGHT = WidgetColors(
     surface="#f3f5f3", panel="#ffffff", ink="#192820", muted="#4d6257", border="#d4dfd7",
     subtle="#ecf1ed", accent="#146a56", accent_on="#ffffff", soft="#deeee6",
-    water="#e5eee9", land="#c6d7c9", visited="#91bea9", coast="#78998b", marker="#843f31",
     heat=("#ecf1ed", "#c6e3d5", "#94c4b3", "#568e7b", "#246953"),
 )
 DARK = WidgetColors(
     surface="#111815", panel="#19241f", ink="#edf4ef", muted="#abc1b2", border="#35473e",
     subtle="#25352d", accent="#84d4b9", accent_on="#10251e", soft="#254137",
-    water="#20352d", land="#3e594b", visited="#537d6a", coast="#729884", marker="#f5a88d",
     heat=("#25352d", "#344d42", "#477261", "#729f89", "#a1cdb8"),
 )
 
@@ -168,45 +159,6 @@ def health_widget_data(store, view: int, selected: str = "") -> dict | None:
     return {"today": today, "days": by_day, "types": types, "selected": selected}
 
 
-def footprint_widget_data(store) -> dict | None:
-    source = store.footprints.summary()
-    if not source["available"]:
-        return None
-    resident = source["residentCity"]
-    return {"metrics": source["metrics"], "chinaTotal": source["chinaTotal"], "resident": resident,
-            "cities": source["plotted"]}
-
-
-def project_widget_map(longitude: float, latitude: float) -> tuple[float, float]:
-    p2 = math.radians(latitude) ** 2
-    p4 = p2 * p2
-    return (longitude * (0.8707 - 0.131979 * p2 + p4 * (-0.013791 + p4 * (0.003971 * p2 - 0.001529 * p4))),
-            -latitude * (1.007226 + p2 * (0.015085 + p4 * (-0.044475 + 0.028874 * p2 - 0.005916 * p4))))
-
-
-@lru_cache(maxsize=1)
-def _widget_atlas() -> list:
-    with (asset_dir() / "footprints-atlas.json").open(encoding="utf-8") as source:
-        regions = json.load(source)["world"]
-    result = []
-    for region in regions:
-        for ring in region["rings"]:
-            if len(ring) < 5:
-                continue
-            piece = []
-            before = ring[0][0]
-            for lon, lat in ring:
-                if abs(lon - before) > 180:
-                    if len(piece) >= 3:
-                        result.append((region["countryID"], piece))
-                    piece = []
-                piece.append(project_widget_map(lon, lat))
-                before = lon
-            if len(piece) >= 3:
-                result.append((region["countryID"], piece))
-    return result
-
-
 def log_widget_health(store, event_id: str | None = None) -> None:
     if event_id:
         store.health.save_event({"typeID": event_id, "count": 1, "source": "widget"}, store.now())
@@ -295,8 +247,6 @@ class Widgets:
         self.action_controls = {}
         self.event_selection = ""
         self.message = ""
-        self.footprint_journal = None
-        self.footprint_card = None
 
     def run(self) -> None:
         self._tick()
@@ -327,7 +277,7 @@ class Widgets:
         self._update()
 
     def _size_window(self, index: int, *, initial: bool) -> None:
-        minima = ((440, 355), (480, 490), (440, 380), (440, 445), (480, 535), (480, 470))
+        minima = ((440, 355), (480, 490), (440, 380), (440, 445), (480, 535))
         minimum = minima[index]
         screen = (self.root.winfo_screenwidth(), self.root.winfo_screenheight())
         available = tuple(round(axis * 0.9) for axis in screen)
@@ -365,13 +315,8 @@ class Widgets:
             if self.view < 3:
                 data = widget_data(store)
                 view_data = None if data is None else (data["metrics"], (data["today"], data["events"]), data["goals"])[self.view]
-            elif self.view < 5:
-                view_data = health_widget_data(store, self.view, self.event_selection)
             else:
-                if store.footprints.journal is not self.footprint_journal:
-                    self.footprint_journal = store.footprints.journal
-                    self.footprint_card = footprint_widget_data(store)
-                view_data = self.footprint_card
+                view_data = health_widget_data(store, self.view, self.event_selection)
         state = self.view, english, _is_dark(appearance), view_data
         if state != self.last:
             self._render(state)
@@ -439,11 +384,13 @@ class Widgets:
         tabs = tk.Frame(self.shell, bg=palette.surface)
         tabs.pack(fill="x", padx=self._px(15))
         self.tab_buttons = []
-        for column in range(3):
+        for column in range(6):
             tabs.columnconfigure(column, weight=1, uniform="widget-tabs")
         for index, titles in enumerate(TABS):
             tab = self._button(tabs, titles[english], lambda index=index: self._switch(index))
-            tab.grid(row=index // 3, column=index % 3, sticky="ew", padx=self._px(2), pady=self._px(2))
+            row, column = divmod(index, 3)
+            span = 2 if row == 0 else 3
+            tab.grid(row=row, column=column * span, columnspan=span, sticky="ew", padx=self._px(2), pady=self._px(2))
             tab.bind("<Left>", lambda event: self._next_tab(-1))
             tab.bind("<Right>", lambda event: self._next_tab(1))
             tab.bind("<Up>", lambda event: self._next_tab(-3))
@@ -508,7 +455,7 @@ class Widgets:
             self._label(panel, "Data unavailable" if english else "资料暂不可读", size=12, weight="bold").pack(
                 anchor="w", padx=self._px(14), pady=self._px(15))
         else:
-            views = (self._metrics, self._calendar, self._goals, self._health, self._events, self._footprints)
+            views = (self._metrics, self._calendar, self._goals, self._health, self._events)
             views[view](data, english)
         if focus_key in self.action_controls:
             self.action_controls[focus_key].focus_set()
@@ -686,46 +633,6 @@ class Widgets:
             button.configure(wraplength=self._px(103), padx=self._px(4), pady=self._px(3))
             button.grid(row=i // 4, column=i % 4, padx=self._px(2), pady=self._px(2), sticky="nsew")
         grid.pack(fill="both", expand=True, padx=self._px(17), pady=(0, self._px(6)))
-
-    def _footprints(self, data, english):
-        palette = self.colors
-        values = data["metrics"]
-        labels = ("Visited cities", "Countries / regions", "Continents") if english else ("到访城市", "国家或地区", "大洲")
-        self._metric_cards(self.body, labels, [str(values[key]) for key in ("cities", "countries", "continents")])
-        resident = data["resident"]
-        subtitle = ("China " if english else "中国城市 ") + f"{values['china']}/{data['chinaTotal']}"
-        if resident:
-            subtitle += ("  ·  Home: " if english else "  ·  常驻 ") + ((resident.get("english") if english else None) or resident["name"])
-        subtitle_label = self._label(self.body, subtitle, size=9, color=palette.muted, background=palette.surface,
-                                     justify="left", wraplength=self._px(415))
-        subtitle_label.pack(anchor="w", padx=self._px(17), pady=(0, self._px(4)))
-        board = tk.Canvas(self.body, bg=palette.water, highlightthickness=self._px(1), highlightbackground=palette.border, borderwidth=0)
-        board.pack(fill="both", expand=True, padx=self._px(17))
-        board.bind("<Configure>", lambda event: self._draw_map(board, event, data))
-        board.bind("<Double-Button-1>", lambda event: self.open_window(self.server.url, route_index("gaojiezou://footprints")))
-
-    def _draw_map(self, board, event, data):
-        board.delete("all")
-        p = self.colors
-        scale = min(max(1, event.width - self._px(14)) / 315, max(1, event.height - self._px(14)) / 171)
-        center = event.width / 2, event.height / 2
-
-        def pixel(coordinate):
-            return center[0] + scale * coordinate[0], center[1] + scale * coordinate[1]
-
-        visited = {city["countryID"] for city in data["cities"]}
-        for country, coordinates in _widget_atlas():
-            board.create_polygon(*(value for point in coordinates for value in pixel(point)),
-                                 fill=p.visited if country in visited else p.land, outline=p.coast, width=1)
-        for city in data["cities"]:
-            x, y = pixel(project_widget_map(city["longitude"], city["latitude"]))
-            radius = self._px(2.5)
-            board.create_oval(x-radius, y-radius, x+radius, y+radius, fill=p.marker, outline=p.panel, width=self._px(1))
-        if data["resident"]:
-            city = data["resident"]
-            x, y = pixel(project_widget_map(city["longitude"], city["latitude"]))
-            radius = self._px(4)
-            board.create_oval(x-radius, y-radius, x+radius, y+radius, fill=p.accent, outline=p.panel, width=self._px(1))
 
     def _calendar(self, data, english) -> None:
         p = self.colors

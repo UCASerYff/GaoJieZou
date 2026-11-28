@@ -1,6 +1,5 @@
 import SwiftUI
 import RhythmHealth
-import RhythmFootprints
 
 /// A failed or unfinished cutover cannot instantiate a source store with defaults.
 struct IntegrationAvailability<Content: View>: View {
@@ -30,19 +29,6 @@ struct IntegratedHealthView: View {
         IntegrationAvailability {
             HealthModuleView(page: section.healthPage ?? .overview, route: route, routeRevision: routeRevision,
                              onNavigate: { onNavigate(RhythmSection(healthPage: $0)) })
-        }
-    }
-}
-
-struct IntegratedFootprintsView: View {
-    let section: RhythmSection
-    let route: URL?
-    let routeRevision: Int
-    let onNavigate: (RhythmSection) -> Void
-    var body: some View {
-        IntegrationAvailability {
-            FootprintsModuleView(page: section.footprintsPage ?? .map, route: route, routeRevision: routeRevision,
-                                 onNavigate: { onNavigate(RhythmSection(footprintsPage: $0)) })
         }
     }
 }
@@ -79,24 +65,4 @@ extension RhythmSection {
         }
     }
 
-    var footprintsPage: FootprintsNavigationPage? {
-        switch self {
-        case .footprintsMap: .map
-        case .footprintsTrips: .trips
-        case .footprintsTimeline: .timeline
-        case .footprintsResidentCity: .residentCity
-        case .footprintsTrain: .train
-        default: nil
-        }
-    }
-
-    init(footprintsPage: FootprintsNavigationPage) {
-        self = switch footprintsPage {
-        case .map: .footprintsMap
-        case .trips: .footprintsTrips
-        case .timeline: .footprintsTimeline
-        case .residentCity: .footprintsResidentCity
-        case .train: .footprintsTrain
-        }
-    }
 }

@@ -13,22 +13,24 @@ from unittest import mock
 
 sys.dont_write_bytecode = True
 INSTALL = Path(__file__).resolve().parents[1] / 'scripts/install.sh'
-SOURCE = INSTALL.read_text()
+SOURCE = INSTALL.read_text(encoding='utf-8')
 PARSER = SOURCE.split("<<'PYWIDGETREG'\n", 1)[1].split('\nPYWIDGETREG', 1)[0]
 UUID = '11111111-2222-4333-8444-555555555555'
 BID = 'com.gaojiezou.rhythm.widgets'
+FOOTPRINTS_BID = 'com.gaojiezou.rhythm.footprints.widgets'
 
 
 class WidgetRegistrationTests(unittest.TestCase):
     def setUp(self):
-        self.tmp = tempfile.TemporaryDirectory(prefix='rhythm-installer-', suffix='.noindex', dir='/private/tmp')
+        self.tmp = tempfile.TemporaryDirectory(prefix='rhythm-installer-', suffix='.noindex',
+                                               dir='/private/tmp' if sys.platform == 'darwin' else None)
         self.base = Path(self.tmp.name)
         self.extension = self.base / 'Formal.app/Contents/PlugIns/GaoJieZouWidgets.appex'
         self.extension.mkdir(parents=True)
         self.addCleanup(self.tmp.cleanup)
 
-    def header(self, path=None, version='4.09', identifier=UUID):
-        return '- %s(%s)\n    UUID = %s\n    Path = %s\n' % (BID, version, identifier, path or self.extension)
+    def header(self, path=None, version='4.09', identifier=UUID, bid=BID):
+        return '- %s(%s)\n    UUID = %s\n    Path = %s\n' % (bid, version, identifier, path or self.extension)
 
     def parse(self, output='', code=0, error='', bid=BID, extension=None):
         reply = SimpleNamespace(returncode=code, stdout=output, stderr=error)
@@ -63,6 +65,17 @@ class WidgetRegistrationTests(unittest.TestCase):
         reply = self.header(path=self.base / 'Other.app/Contents/PlugIns/GaoJieZouWidgets.appex')
         self.assertEqual(self.parse(reply), 'absent')
 
+    def test_only_the_formal_legacy_footprints_identity_can_be_removed(self):
+        legacy = self.extension.parent / 'RhythmFootprintsWidgets.appex'
+        legacy.mkdir()
+        alternate = self.base / 'Standalone.app/Contents/PlugIns/RhythmFootprintsWidgets.appex'
+        reply = self.header(path=alternate, bid=FOOTPRINTS_BID)
+        self.assertEqual(self.parse(reply, bid=FOOTPRINTS_BID, extension=legacy), 'absent')
+        reply += self.header(path=legacy, bid=FOOTPRINTS_BID)
+        self.assertEqual(self.parse(reply, bid=FOOTPRINTS_BID, extension=legacy), 'present')
+        with self.assertRaises(RuntimeError):
+            self.parse(reply, bid='com.gaoseries.GaoZuJi.widgets', extension=legacy)
+
     def test_other_version_refused(self):
         with self.assertRaises(RuntimeError): self.parse(self.header(version='4.10'))
 
@@ -78,9 +91,17 @@ class WidgetRegistrationTests(unittest.TestCase):
 
     def test_symlink_extension_refused(self):
         target = self.base / 'Other/GaoJieZouWidgets.appex'; target.mkdir(parents=True)
-        link = self.base / 'Alias/GaoJieZouWidgets.appex'; link.parent.mkdir(); link.symlink_to(target)
+        link = self.base / 'Alias/GaoJieZouWidgets.appex'
+        link.parent.mkdir()
+        try:
+            link.symlink_to(target, target_is_directory=True)
+        except OSError as error:
+            if sys.platform != 'win32':
+                raise
+            self.skipTest(str(error))
         with self.assertRaises(RuntimeError): self.parse(extension=link)
 
+    @unittest.skipUnless(sys.platform == 'darwin', 'native zsh installer trap')
     def test_before_program_replacement_trap_preserves_formal_inode(self):
         body = re.search(r'finish_install\(\) \{\n(.*?)\n\}\ntrap', SOURCE, re.S).group(0).rsplit('\ntrap', 1)[0]
         formal = self.base / 'Formal.app'; inode = formal.stat().st_ino
@@ -112,6 +133,16 @@ rmdir() { print -r -- "rmdir:$*" >> "$COMMAND_LOG"; }
         verify = body.index('verify_bundle "$TARGET"', copy)
         register = body.index('\nregister_formal', verify)
         self.assertTrue(unregister < unregister_services < remove < copy < verify < register)
+
+    def test_legacy_shape_is_verifiable_only_at_the_existing_install_path(self):
+        self.assertEqual(SOURCE.count('--allow-legacy'), 1)
+        self.assertIn('verify_bundle "$TARGET" --allow-legacy', SOURCE)
+        self.assertIn('verify_bundle "$SOURCE"\n', SOURCE)
+        self.assertIn('verify_bundle "$TARGET"\n', SOURCE)
+        formal = SOURCE.split('\nregister_formal() {', 1)[1].split('\nunregister_formal_widgets()', 1)[0]
+        self.assertNotIn(FOOTPRINTS_BID, formal)
+        self.assertIn('com.gaojiezou.rhythm.health.widgets:RhythmHealthWidgets.appex', formal)
+
 
 
 if __name__ == '__main__':

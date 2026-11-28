@@ -337,8 +337,6 @@ dialog[data-variant="workbench-settings"] { width: min(730px,calc(100% - 24px));
 .game-entry .game-entry-title { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .game-entry .game-entry-label { display: inline-flex; gap: 6px; align-items: center; font-size: 17px; font-weight: 650; }
 .game-entry .game-entry-status { color: var(--muted); font-size: 12px; }
-.game-entry .game-entry-icon-cover { display: grid; place-items: center; background: var(--accent-soft); color: var(--green); min-height: 88px; width: 100%; height: clamp(88px,11vw,144px); }
-.game-entry-icon-cover .icon { width: 46px; height: 46px; }
 .game-entry:hover:not(:disabled) { border-color: var(--green); }
 .game-entry:focus-visible { outline-offset: -4px; }
 .game-stage { display: grid; align-items: start; gap: 8px; min-width: 0; }

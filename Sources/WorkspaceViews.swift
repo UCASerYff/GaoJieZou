@@ -64,7 +64,6 @@ struct WorkspaceTopBar: View {
                 Button(RhythmLocalization.text("日常打卡")) { onRecord(.habits) }
                 Divider()
                 Button(RhythmLocalization.text("健康记录")) { onRecord(.healthOverview) }
-                Button(RhythmLocalization.text("记下足迹")) { onRecord(.footprintsMap) }
             } label: {
                 Label(RhythmLocalization.text("记录"), systemImage: "plus")
                     .font(.callout.weight(.semibold))
@@ -243,7 +242,6 @@ struct PlaygroundIndex: View {
         case .fishing: RhythmTheme.teal
         case .collection: RhythmTheme.purple
         case .healthIsland: RhythmTheme.morningGreen
-        case .footprintsTrain: RhythmTheme.orange
         default: RhythmTheme.morningGreen
         }
     }
@@ -255,7 +253,6 @@ struct PlaygroundIndex: View {
         case .fishing: RhythmLocalization.format("已发现 %d 种鱼", store.fishCaught.count)
         case .collection: RhythmLocalization.format("已收获 %d 种作物", store.harvestedCrops.count)
         case .healthIsland: RhythmLocalization.text("活力、物资与小岛建设")
-        case .footprintsTrain: RhythmLocalization.text("线路、车厢与旅行物资")
         default: ""
         }
     }

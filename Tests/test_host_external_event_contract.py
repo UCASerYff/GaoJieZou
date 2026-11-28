@@ -124,9 +124,20 @@ def contract_violations(host, resident):
     if not root_modifier(scene, SCENE_POLICY):
         errors.add('cold-open-scene-matching-missing')
     parameter = re.match(r'\s*(\w+)\s+in\b', receiving_code)
-    if parameter is None or not re.search(
-            r'\broute\s*=\s*integratedURL\s*\(\s*' + re.escape(parameter[1]) + r'\s*\)',
-            receiving_code):
+    direct = None
+    binding = None
+    if parameter:
+        normalization = r'integratedURL\s*\(\s*' + re.escape(parameter[1]) + r'\s*\)'
+        direct = re.search(r'\broute\s*=\s*' + normalization, receiving_code)
+        binding = re.search(r'\blet\s+(\w+)\s*=\s*' + normalization, receiving_code)
+    if binding:
+        normalized = re.escape(binding[1])
+        admission = re.search(r'\bguard\s+RhythmModuleView\.acceptsRoute\s*\(\s*' + normalized
+                              + r'\s*\)\s+else\s*\{\s*return\s*\}', receiving_code)
+        assignment = re.search(r'\broute\s*=\s*' + normalized + r'\b', receiving_code)
+        if not admission or not assignment or not binding.end() < admission.start() < assignment.start():
+            errors.add('unknown-url-not-rejected-before-scene-mutation')
+    elif not direct:
         errors.add('incoming-url-not-normalized')
     if not re.search(r'\brevision\s*=\s*delegate\.nextIntegratedRouteRevision\s*\(\s*\)', receiving_code):
         errors.add('incoming-url-not-using-process-revision')
@@ -203,6 +214,14 @@ class HostExternalEventContractTests(unittest.TestCase):
         _, _, end = swift_block(self.host, r'\.onOpenURL\b')
         mutated = self.host[:end] + '\n delegate.integratedRouteRevision = 0\n' + self.host[end:]
         self.assertIn('process-route-counter-reset-or-missing', contract_violations(mutated, self.resident))
+
+    def test_unknown_urls_cannot_mutate_the_receiving_scene(self):
+        admission = 'guard RhythmModuleView.acceptsRoute(destination) else { return }'
+        for replacement in ('', 'guard RhythmModuleView.acceptsRoute(url) else { return }'):
+            with self.subTest(replacement=replacement):
+                mutated = self.host.replace(admission, replacement)
+                self.assertIn('unknown-url-not-rejected-before-scene-mutation',
+                              contract_violations(mutated, self.resident))
 
     def test_resident_show_must_dispatch_the_registered_window_action(self):
         mutated = self.resident.replace('showMainWindow?()', 'NSApp.activate(ignoringOtherApps: true)')

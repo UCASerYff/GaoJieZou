@@ -139,10 +139,18 @@ try {
         Invoke-ApiPost "/api/habits/save" '{"title":"MSI smoke habit","rewardCoins":4}' | Out-Null
         if ((Read-State).library.habits.title -notcontains "MSI smoke habit") { throw "Installed GUI did not read the saved habit." }
         $assets = @("/GaoJieZou.ico", "/GaoJieZouMark.png", "/art/EstateMeadowV352.png", "/art/AquariumPanoramaV352.png",
-                    "/art/WorldMaterialsV357.png", "/art/FoliageV357.png", "/footprints-prefectures.json", "/gao-world.js")
+                    "/art/WorldMaterialsV357.png", "/art/FoliageV357.png", "/gao-world.js")
         foreach ($asset in $assets) {
             $content = $http.GetByteArrayAsync("$url$asset").GetAwaiter().GetResult()
             if ($content.Count -lt 1000) { throw "Missing or incomplete bundled asset: $asset" }
+        }
+        foreach ($retired in @("/footprints-prefectures.json", "/footprints-ui.js", "/train-world.js",
+                              "/api/cities", "/api/footprints/photo", "/api/export/footprints.csv")) {
+            $retiredResponse = $http.GetAsync("$url$retired").GetAwaiter().GetResult()
+            try {
+                if ([int]$retiredResponse.StatusCode -ne 404) { throw "Still serving retired endpoint: $retired" }
+            }
+            finally { $retiredResponse.Dispose() }
         }
         Invoke-ApiPost "/api/shutdown" | Out-Null
         if (-not $proc.WaitForExit(20000) -or $proc.ExitCode -ne 0) { throw "Installed GUI failed to shut down cleanly." }
@@ -150,7 +158,7 @@ try {
     finally { $http.Dispose() }
     $reopened = & $cli --data-dir $data --inspect
     if ($LASTEXITCODE -ne 0 -or $reopened -notcontains "status=ready") { throw "The installed CLI could not reopen the data after shutdown." }
-    Write-Output "Installed $version, loaded the bundled scene and map assets, wrote and read isolated Windows data, and stopped cleanly."
+    Write-Output "Installed $version, loaded retained scene assets, verified removal of old endpoints, wrote and read isolated Windows data, and exited."
 }
 finally {
     if ($proc -and -not $proc.HasExited) { & taskkill.exe /PID $proc.Id /T /F | Out-Null }

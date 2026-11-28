@@ -10,7 +10,6 @@ import pytest
 
 from gaojiezou import catalog
 from gaojiezou.errors import AppError
-from gaojiezou.footprints import load_cities
 from gaojiezou.library import LIBRARY_NAME
 from gaojiezou.store import FISH_BITE_DURATION, RhythmStore, focus_csv, habit_csv, sleep_csv
 from gaojiezou.timeutil import cocoa, from_cocoa
@@ -42,7 +41,7 @@ def ready(tmp_path: Path, moment=None) -> tuple[RhythmStore, Clock]:
 
 
 def test_version_label():
-    assert VERSION_LABEL == "4.13+7"
+    assert VERSION_LABEL == "4.14+8"
 
 
 def test_create_preserves_unknown_field_and_omits_owned_animals(tmp_path):
@@ -329,23 +328,6 @@ def test_health_record_rewards_and_island_gather(tmp_path):
     message = store.health.act("chop", store.now())
     assert "木材" in message
     assert store.health.state["island"]["inventory"]["wood"] >= 3
-
-
-def test_footprints_train_and_photo_limit(tmp_path):
-    store, clock = ready(tmp_path)
-    city = load_cities()["cities"][0]
-    visit = store.footprints.save_visit({"cityID": city["id"], "date": {"precision": "unknown"}, "note": "短"}, clock.moment)
-    assert store.footprints.journal["train"]["materials"] == 3
-    with pytest.raises(AppError):
-        store.footprints.save_visit({
-            "cityID": city["id"],
-            "date": {"precision": "day", "year": 2030, "month": 1, "day": 1},
-        }, clock.moment)
-    for index in range(20):
-        store.footprints.add_photo(visit["id"], f"{index}.png", b"png" + bytes([index]), clock.moment)
-    with pytest.raises(AppError):
-        store.footprints.add_photo(visit["id"], "extra.png", b"png-extra", clock.moment)
-    assert store.library["coins"] == 100
 
 
 def test_csv_has_bom_and_headers(tmp_path):

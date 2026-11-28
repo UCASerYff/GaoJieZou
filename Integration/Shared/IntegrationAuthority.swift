@@ -6,12 +6,14 @@ import Darwin
 /// No initializer in this resolver creates a directory, database or default state.
 enum RhythmIntegrationPaths {
     static let groupID = "5G96498KGJ.com.gaojiezou.rhythm"
-    private static let paths = ["health": "Modules/Health", "footprints": "Modules/Footprints"]
+    private static let paths = ["health": "Modules/Health"]
+    private static let legacyPaths = ["health": "Modules/Health", "footprints": "Modules/Footprints"]
 
     struct Authority {
         let root: URL
         let transactionID: String
         let sourceRevisions: [String: String]
+        let modulePaths: [String: String]
     }
 
     static var isActive: Bool { (try? authority()) != nil }
@@ -60,18 +62,18 @@ enum RhythmIntegrationPaths {
               let transaction = value["transactionID"] as? String,
               !transaction.isEmpty, transaction.count <= 128,
               transaction.unicodeScalars.allSatisfy({ CharacterSet(charactersIn: "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_").contains($0) }),
-              let modules = value["modulePaths"] as? [String: String], modules == paths,
+              let modules = value["modulePaths"] as? [String: String], modules == paths || modules == legacyPaths,
               value["sharedSleepPath"] as? String == "SharedSleep",
               let revisions = value["sourceRevisions"] as? [String: String], !revisions.isEmpty,
               revisions.values.allSatisfy({ $0.count == 64 && $0.allSatisfy({ "0123456789abcdef".contains($0) }) }) else {
             throw failure("整合尚未完成切换，或权威凭据损坏。不会新建空白资料库。")
         }
-        return Authority(root: root, transactionID: transaction, sourceRevisions: revisions)
+        return Authority(root: root, transactionID: transaction, sourceRevisions: revisions, modulePaths: modules)
     }
 
     static func moduleDirectory(_ module: String) throws -> URL {
-        guard let relative = paths[module] else { throw failure("Unknown integrated module") }
         let active = try authority()
+        guard let relative = active.modulePaths[module] else { throw failure("Unknown integrated module") }
         let directory = active.root.appendingPathComponent(relative, isDirectory: true)
         try requireExisting(directory, directory: true)
         return directory

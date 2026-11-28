@@ -4,7 +4,6 @@ import UserNotifications
 import Carbon
 import Rhythm
 import RhythmHealth
-import RhythmFootprints
 
 @main struct StandaloneApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
@@ -40,7 +39,6 @@ import RhythmFootprints
             TabView {
                 RhythmSettingsView().tabItem { Label("模块设置", systemImage: "slider.horizontal.3") }
                 IntegratedHealthSettings().tabItem { Label("健康", systemImage: "heart") }
-                IntegratedFootprintsSettings().tabItem { Label("足迹", systemImage: "map") }
                 GeneralSettings().tabItem { Label("外观", systemImage: "paintpalette") }
                 DataSettings().tabItem { Label("数据", systemImage: "externaldrive") }
             }.frame(width: 820, height: 740)
@@ -84,7 +82,9 @@ private struct MainWindowContent: View {
             // matching modifier only selects a scene to create on a cold open.
             .handlesExternalEvents(preferring: ["*"], allowing: ["*"])
             .onOpenURL { url in
-                route = integratedURL(url)
+                let destination = integratedURL(url)
+                guard RhythmModuleView.acceptsRoute(destination) else { return }
+                route = destination
                 revision = delegate.nextIntegratedRouteRevision()
                 // SwiftUI has already selected the receiving scene. Opening
                 // main again here can foreground another scene with stale state.
@@ -99,12 +99,12 @@ private struct MainWindowContent: View {
     }
 }
 
-/// Old links are aliases handled in this process; never launch a retired provider.
+/// Health aliases continue into the integrated health workspace.
 private func integratedURL(_ url: URL) -> URL {
-    guard url.scheme == "gaojiankang" || url.scheme == "gaozuji" else { return url }
+    guard url.scheme == "gaojiankang" else { return url }
     var parts = URLComponents(url: url, resolvingAgainstBaseURL: false)
     parts?.scheme = "gaojiezou"
-    parts?.host = url.scheme == "gaojiankang" ? "health" : "footprints"
+    parts?.host = "health"
     parts?.path = "/" + (url.host ?? "") + url.path
     return parts?.url ?? url
 }
@@ -118,18 +118,6 @@ private struct IntegratedHealthSettings: View {
                 HealthAppearanceSettingsView().tabItem { Text("原外观偏好") }
             }
         } else { Text("健康资料尚未完成迁移激活，原资料保持原样。") }
-    }
-}
-
-private struct IntegratedFootprintsSettings: View {
-    var body: some View {
-        if RhythmIntegrationPaths.isActive {
-            TabView {
-                FootprintsSettingsView().tabItem { Text("足迹设置") }
-                FootprintsDataSettingsView().tabItem { Text("足迹数据") }
-                FootprintsAppearanceSettingsView().tabItem { Text("原外观偏好") }
-            }
-        } else { Text("足迹资料尚未完成迁移激活，原资料保持原样。") }
     }
 }
 
@@ -148,11 +136,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         return integratedRouteRevision
     }
     func openIntegratedAction(_ module: String, _ action: String) {
-        guard let url = URL(string: "gaojiezou://\(module)/\(action)") else { return }
+        guard let url = URL(string: "gaojiezou://\(module)/\(action)"), RhythmModuleView.acceptsRoute(url) else { return }
         pendingIntegratedURL = url
         showMainWindow?()
         NotificationCenter.default.post(name:Notification.Name("Standalone.consumeIntegratedURL"),object:nil)
     }
+
     let lifecycleLog: AppLifecycleLog
     let resident: ResidentAppController
     private var windowObserver: NSObjectProtocol?

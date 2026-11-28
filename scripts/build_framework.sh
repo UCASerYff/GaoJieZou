@@ -36,14 +36,14 @@ swiftc -swift-version 5 -parse-as-library -O -emit-library -emit-module \
     -framework UniformTypeIdentifiers -framework Security -framework PDFKit \
     -framework QuickLookUI -framework UserNotifications -framework Combine \
     -framework CoreText -framework ImageIO -lsqlite3 \
-    -F "$BUILD/Frameworks" -framework RhythmHealth -framework RhythmFootprints \
+    -F "$BUILD/Frameworks" -framework RhythmHealth \
     -Xlinker -install_name -Xlinker "@rpath/$NAME.framework/Versions/A/$NAME" \
     $SOURCES \
     -emit-module-path "$VERSION/Modules/$NAME.swiftmodule/arm64-apple-macos.swiftmodule" \
     -o "$VERSION/$NAME"
 ditto "$SOURCE/Resources" "$VERSION/Resources"
 case "$NAME" in
-    Token|Health|Monthly|Footprints) ditto "$ROOT/GameWorld/Resources" "$VERSION/Resources" ;;
+    Token|Health|Monthly) ditto "$ROOT/GameWorld/Resources" "$VERSION/Resources" ;;
 esac
 python3 - "$ROOT/Info.plist" "$NAME" "$VERSION/Resources/Info.plist" <<'PYINFO'
 import plistlib,sys

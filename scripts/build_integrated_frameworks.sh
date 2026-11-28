@@ -15,9 +15,9 @@ fi
 SDK=$(xcrun --sdk macosx --show-sdk-path)
 MACROS="$DEVELOPER_DIR/Platforms/MacOSX.platform/Developer/usr/lib/swift/host/plugins/libSwiftUIMacros.dylib"
 mkdir -p "$BUILD/cache"
-integrated_targets=(Health Footprints)
+integrated_targets=(Health)
 if (( $# )); then
-    [[ $# == 1 && ( "$1" == Health || "$1" == Footprints ) ]] || { print -u2 'Expected Health or Footprints'; exit 2; }
+    [[ $# == 1 && "$1" == Health ]] || { print -u2 'Expected Health'; exit 2; }
     integrated_targets=("$1")
 fi
 for source in "${integrated_targets[@]}"; do

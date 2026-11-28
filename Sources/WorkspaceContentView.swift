@@ -1,7 +1,6 @@
 import AppKit
 import SwiftUI
 import RhythmHealth
-import RhythmFootprints
 
 struct ContentView: View {
     var route: URL? = nil
@@ -62,11 +61,6 @@ struct ContentView: View {
             selection = .healthIsland
             showingPlaygroundIndex = false
         }
-        .onReceive(NotificationCenter.default.publisher(for: Notification.Name("GaoSeries.footprints.game"))) { _ in
-            selection = .footprintsTrain
-            showingPlaygroundIndex = false
-        }
-        .onReceive(NotificationCenter.default.publisher(for: Notification.Name("GaoSeries.footprints.search"))) { _ in selection = .footprintsMap }
         .onReceive(NotificationCenter.default.publisher(for: .rhythmSelectSection)) { note in
             guard let rawValue = note.userInfo?["section"] as? String,
                   let section = RhythmSection(rawValue: rawValue) else { return }
@@ -95,8 +89,6 @@ struct ContentView: View {
         switch selection.workspace {
         case .health:
             HealthModuleActionsView()
-        case .footprints:
-            FootprintsModuleActionsView()
         default:
             EmptyView()
         }
@@ -118,9 +110,9 @@ struct ContentView: View {
 
     private func handleIntegratedRoute() {
         guard routeRevision > handledRouteRevision, let route,
-              ["gaojiezou", "gaojiankang", "gaozuji"].contains(route.scheme ?? "") else { return }
+              let next = RhythmSection.destination(for: route) else { return }
         handledRouteRevision = routeRevision
-        selection = RhythmSection.destination(for: route)
+        selection = next
         if selection.workspace == .playground { showingPlaygroundIndex = false }
     }
 
@@ -162,8 +154,6 @@ struct ContentView: View {
             case .healthOverview, .healthRecords, .healthEvents, .healthWater, .healthSleep, .healthMeals,
                  .healthExercise, .healthWeight, .healthTrends, .healthIsland:
                 IntegratedHealthView(section: selection, route: route, routeRevision: routeRevision) { selection = $0 }
-            case .footprintsMap, .footprintsTrips, .footprintsTimeline, .footprintsResidentCity, .footprintsTrain:
-                IntegratedFootprintsView(section: selection, route: route, routeRevision: routeRevision) { selection = $0 }
             }
         }
     }

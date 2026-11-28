@@ -44,11 +44,6 @@ enum RhythmSection: String, CaseIterable, Identifiable {
     case healthWeight
     case healthTrends
     case healthIsland
-    case footprintsMap = "footprints"
-    case footprintsTrips
-    case footprintsTimeline
-    case footprintsResidentCity
-    case footprintsTrain
 
     var id: String { rawValue }
 
@@ -76,11 +71,6 @@ enum RhythmSection: String, CaseIterable, Identifiable {
         case .healthWeight: "体重记录"
         case .healthTrends: "统计趋势"
         case .healthIsland: "荒岛生活"
-        case .footprintsMap: "地图"
-        case .footprintsTrips: "旅行"
-        case .footprintsTimeline: "时间轴"
-        case .footprintsResidentCity: "常驻城市"
-        case .footprintsTrain: "旅行列车"
         }
         return RhythmLocalization.text(key)
     }
@@ -109,11 +99,6 @@ enum RhythmSection: String, CaseIterable, Identifiable {
         case .healthWeight: "查看与记录体重"
         case .healthTrends: "回顾健康记录与趋势"
         case .healthIsland: "照料小岛，管理活力与物资"
-        case .footprintsMap: "点亮走过的地方并查看照片"
-        case .footprintsTrips: "整理旅行与足迹"
-        case .footprintsTimeline: "按时间回顾足迹"
-        case .footprintsResidentCity: "管理常驻城市"
-        case .footprintsTrain: "规划列车线路，管理车厢与物资"
         }
         // 琐事奖励数值引用经济常量插值，避免界面提示与实际发放不一致。
         if self == .chores {
@@ -146,27 +131,18 @@ enum RhythmSection: String, CaseIterable, Identifiable {
         case .healthWeight: "scalemass.fill"
         case .healthTrends: "chart.xyaxis.line"
         case .healthIsland: "tree.fill"
-        case .footprintsMap: "map.fill"
-        case .footprintsTrips: "suitcase.rolling"
-        case .footprintsTimeline: "clock"
-        case .footprintsResidentCity: "house.fill"
-        case .footprintsTrain: "tram.fill"
         }
     }
 
     static let healthPages: [Self] = [.healthOverview, .healthRecords, .healthEvents, .healthWater, .healthSleep,
                                     .healthMeals, .healthExercise, .healthWeight, .healthTrends]
-    static let travelPages: [Self] = [.footprintsMap, .footprintsTrips, .footprintsTimeline, .footprintsResidentCity]
-    static let rewardPages: [Self] = [.farm, .pasture, .fishing, .healthIsland, .footprintsTrain]
+    static let rewardPages: [Self] = [.farm, .pasture, .fishing, .healthIsland]
 
-    var isIntegrated: Bool {
-        Self.healthPages.contains(self) || Self.travelPages.contains(self) ||
-            self == .healthIsland || self == .footprintsTrain
-    }
-
-    static func destination(for url: URL) -> Self {
+    static func destination(for url: URL) -> Self? {
+        guard url.scheme == "gaojiezou" else { return nil }
         let action = url.path.split(separator: "/").first.map(String.init) ?? ""
         switch url.host {
+        case "today": return .today
         case "longGoals": return .longGoals
         case "health":
             switch action {
@@ -181,15 +157,7 @@ enum RhythmSection: String, CaseIterable, Identifiable {
             case "island", "game": return .healthIsland
             default: return .healthOverview
             }
-        case "footprints":
-            switch action {
-            case "train": return .footprintsTrain
-            case "trips": return .footprintsTrips
-            case "timeline": return .footprintsTimeline
-            case "resident-city", "residentCity", "home": return .footprintsResidentCity
-            default: return .footprintsMap
-            }
-        default: return .today
+        default: return nil
         }
     }
 }

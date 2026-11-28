@@ -44,15 +44,19 @@ fi
 
 verify_bundle() {
     local app="$1" widget="$1/Contents/PlugIns/GaoJieZouWidgets.appex" part
+    shift
+    python3 "$ROOT/scripts/check_macos_bundle.py" "$app" "$@" || return 1
     [[ -d "$app" && ! -L "$app" && -d "$widget" && ! -L "$widget" ]] || return 1
     [[ "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$app/Contents/Info.plist")" == com.gaojiezou.rhythm ]] || return 1
     [[ "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$widget/Contents/Info.plist")" == com.gaojiezou.rhythm.widgets ]] || return 1
     [[ "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$app/Contents/Info.plist")" == "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$widget/Contents/Info.plist")" ]] || return 1
     [[ "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$app/Contents/Info.plist")" == "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$widget/Contents/Info.plist")" ]] || return 1
     local source extra expected version number
+    local -a modules=(Health)
+    if [[ -d "$app/Contents/PlugIns/RhythmFootprintsWidgets.appex" ]]; then modules+=(Footprints); fi
     version=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$app/Contents/Info.plist")
     number=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$app/Contents/Info.plist")
-    for source in Health Footprints; do
+    for source in "${modules[@]}"; do
         extra="$app/Contents/PlugIns/Rhythm${source}Widgets.appex"
         expected="com.gaojiezou.rhythm.${source:l}.widgets"
         [[ -d "$extra" && ! -L "$extra" && "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$extra/Contents/Info.plist")" == "$expected" ]] || return 1
@@ -79,12 +83,17 @@ register_formal() {
     "$LSREGISTER" -f -R "$TARGET" || return 1
     for extension in "$TARGET"/Contents/PlugIns/*.appex(N); do
         bid=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$extension/Contents/Info.plist")
-        [[ "$bid" == com.gaojiezou.rhythm.* ]] || return 1
+        case "$bid:${extension:t}" in
+            com.gaojiezou.rhythm.widgets:GaoJieZouWidgets.appex|\
+            com.gaojiezou.rhythm.health.widgets:RhythmHealthWidgets.appex) ;;
+            *) return 1 ;;
+        esac
         pluginkit -a "$extension" || return 1
     done
 }
 unregister_formal_widgets() {
     local extension bid version registration
+    local -a registered=()
     for extension in "$TARGET"/Contents/PlugIns/*.appex(N); do
         [[ ! -L "$extension" ]] || return 1
         bid=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$extension/Contents/Info.plist") || return 1
@@ -100,6 +109,11 @@ unregister_formal_widgets() {
             print -r -- "Already unregistered: $bid"
             continue
         fi
+        registered+=("$extension")
+    done
+    for extension in "${registered[@]}"; do
+        bid=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$extension/Contents/Info.plist") || return 1
+        version=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$extension/Contents/Info.plist") || return 1
         pluginkit -r "$extension" || return 1
         [[ "$(formal_widget_registration "$extension" "$bid" "$version")" == absent ]] || return 1
     done
@@ -154,10 +168,18 @@ no_main_process() {
     fi
 }
 
+stop_formal_widget_process() {
+    local product="$1" executable="$2" widget_pid
+    for widget_pid in ${(f)"$(pgrep -u "$EUID" -f "^/Applications/搞节奏[.]app/Contents/PlugIns/${product}[.]appex/Contents/MacOS/${executable}( |$)" || true)"}; do
+        [[ "$widget_pid" == <-> ]] && kill -TERM "$widget_pid" 2>/dev/null || true
+    done
+}
+
 [[ "${SOURCE:A}" == "$SOURCE" ]] || { print -u2 '拒绝暂存路径中的符号链接'; exit 1; }
 verify_bundle "$SOURCE"
 SOURCE_HOST_DR=$(requirement "$SOURCE")
 SOURCE_WIDGET_DR=$(requirement "$SOURCE/Contents/PlugIns/GaoJieZouWidgets.appex")
+SOURCE_HEALTH_WIDGET_DR=$(requirement "$SOURCE/Contents/PlugIns/RhythmHealthWidgets.appex")
 [[ "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$SOURCE/Contents/Info.plist")" == "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$ROOT/Info.plist")" ]] || { print -u2 '源码与待安装版本不一致'; exit 1; }
 [[ "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$SOURCE/Contents/Info.plist")" == "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$ROOT/Info.plist")" ]] || { print -u2 '源码与待安装构建号不一致'; exit 1; }
 no_main_process
@@ -185,29 +207,32 @@ trap 'exit 143' TERM
 
 if [[ -e "$TARGET" ]]; then
     [[ -d "$TARGET" ]] || { print -u2 '正式入口不是应用目录'; exit 1; }
-    verify_bundle "$TARGET"
+    verify_bundle "$TARGET" --allow-legacy
     HAD_OLD=1
     OLD_HOST_DR=$(requirement "$TARGET")
     OLD_WIDGET_DR=$(requirement "$TARGET/Contents/PlugIns/GaoJieZouWidgets.appex")
-    [[ "$SOURCE_HOST_DR" == "$OLD_HOST_DR" && "$SOURCE_WIDGET_DR" == "$OLD_WIDGET_DR" ]] || { print -u2 '新旧完整 designated requirement 不一致，拒绝替换'; exit 1; }
+    OLD_HEALTH_WIDGET_DR=$(requirement "$TARGET/Contents/PlugIns/RhythmHealthWidgets.appex")
+    [[ "$SOURCE_HOST_DR" == "$OLD_HOST_DR" && "$SOURCE_WIDGET_DR" == "$OLD_WIDGET_DR" && "$SOURCE_HEALTH_WIDGET_DR" == "$OLD_HEALTH_WIDGET_DR" ]] || { print -u2 '新旧完整 designated requirement 不一致，拒绝替换'; exit 1; }
 fi
 
 # Only the formal application path is registered; user data is never copied.
 no_main_process
 if (( HAD_OLD )); then
     unregister_formal_widgets
+    if [[ -d "$TARGET/Contents/PlugIns/RhythmFootprintsWidgets.appex" ]]; then
+        stop_formal_widget_process RhythmFootprintsWidgets RhythmFootprintsWidgets
+    fi
     "$LSREGISTER" -u "$TARGET"
     rm -rf "$TARGET"
 fi
 ditto "$SOURCE" "$TARGET"
 verify_bundle "$TARGET"
-[[ "$(requirement "$TARGET")" == "$SOURCE_HOST_DR" && "$(requirement "$TARGET/Contents/PlugIns/GaoJieZouWidgets.appex")" == "$SOURCE_WIDGET_DR" ]]
+[[ "$(requirement "$TARGET")" == "$SOURCE_HOST_DR" &&
+   "$(requirement "$TARGET/Contents/PlugIns/GaoJieZouWidgets.appex")" == "$SOURCE_WIDGET_DR" &&
+   "$(requirement "$TARGET/Contents/PlugIns/RhythmHealthWidgets.appex")" == "$SOURCE_HEALTH_WIDGET_DR" ]]
 register_formal
 
-# Stop only this app's three installed extension processes; WidgetKit owns restarts.
-for widget_name in GaoJieZouWidgets RhythmHealthWidgets RhythmFootprintsWidgets; do
-    for widget_pid in ${(f)"$(pgrep -f "^/Applications/搞节奏.app/Contents/PlugIns/${widget_name}.appex/Contents/MacOS/${widget_name}( |$)" || true)"}; do
-        [[ "$widget_pid" == <-> ]] && kill -TERM "$widget_pid" 2>/dev/null || true
-    done
-done
+# WidgetKit owns restart of the two retained extensions.
+stop_formal_widget_process GaoJieZouWidgets GaoJieZouWidgets
+stop_formal_widget_process RhythmHealthWidgets GaoJianKangWidgets
 print -r -- "Installed $TARGET; no old-program copy created; user data untouched"

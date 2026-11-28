@@ -80,6 +80,8 @@ public struct RhythmBackgroundSnapshot {
 }
 
 public struct RhythmModuleView: View {
+    public static func acceptsRoute(_ url: URL) -> Bool { RhythmSection.destination(for: url) != nil }
+
     @ObservedObject private var store = RhythmRuntime.store
     @ObservedObject private var settings = RhythmRuntime.settings
     private let route: URL?

@@ -127,8 +127,7 @@
       card(t("下一步行动"),rows(actions().filter(row => !row.isCompleted),actionButton,t("所有短期行动都已完成。","All short actions are complete.")),{actions:go("全部","rhythm/actions")}) + "</div>";
     const quick = card(t("快速记录","Quick record"),'<div class="quick-links">'+
       cmd("补录睡眠","sleep-entry","moon","secondary")+
-      button(t("记录健康","Record health"),{go:"health",icon:"heart"})+
-      button(t("记下足迹","Record a visit"),{action:"quick-visit",icon:"map"})+"</div>");
+      button(t("记录健康","Record health"),{go:"health",icon:"heart"})+"</div>");
     const health = G.state.health;
     const healthCard = health ? card(t("今日健康","Health today"),'<div class="row health-today">' +
       [[String(health.water || 0)+" mL",t("饮水","Water"),"water"],[health.meals || 0,t("饮食","Meals"),"meals"],

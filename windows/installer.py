@@ -113,7 +113,7 @@ def make_installer(output: pathlib.Path, payload: pathlib.Path, icon: pathlib.Pa
         ("OpenRhythm", "RhythmMenu", "RHYTHM~1|GaoJieZou", "RhythmShell", "[#GuiFile]", None,
          "Open Rhythm", None, None, None, None, "INSTALLDIR"),
         ("OpenWidgets", "RhythmMenu", "RHYTHM~2|Rhythm Desktop Widgets", "RhythmShell", "[#GuiFile]", "--widgets",
-         "Open Rhythm, Health and Footprints desktop widgets", None, None, None, None, "INSTALLDIR"),
+         "Open Rhythm and Health desktop widgets", None, None, None, None, "INSTALLDIR"),
     ])
     msilib.add_data(db, "RemoveFile", [("RemoveRhythmMenu", "RhythmShell", None, "RhythmMenu", 2)])
 

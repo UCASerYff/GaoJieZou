@@ -5,7 +5,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 def read(relative):
-    return (ROOT / relative).read_text()
+    return (ROOT / relative).read_text(encoding="utf-8")
 
 
 def main():
@@ -13,18 +13,12 @@ def main():
     today = read("Sources/DashboardViews.swift")
     farm = read("Sources/GameEstateViews.swift")
     health = read("Integrated/Health/Sources/App.swift")
-    footprints = read("Integrated/Footprints/Sources/App.swift")
-    footprints_map = read("Integrated/Footprints/Sources/MapView.swift")
-    map_shell = footprints_map.split("struct MapPage: View {", 1)[1].split("var visibleCities", 1)[0]
-
-    assert "VStack(alignment:.leading,spacing:17) {" in map_shell, "地图页需收紧纵向间距，避免最小高度把共享工作台上顶"
-    assert "VStack(alignment:.leading,spacing:18) {" not in map_shell, "18 点间距仍会让共享工作台上移约 3 像素"
-    assert "ZStack(alignment: .top)" in footprints, "足迹正文必须从顶部排布，避免空间紧张时向上跳动"
-    assert "ZStack(alignment: .bottom)" not in footprints, "底部对齐会在内容最小高度超出可用空间时挤出顶部"
     assert ".toolbar" not in health, "健康不应再向系统标题栏注入独立按钮"
-    assert ".toolbar" not in footprints, "足迹不应再向系统标题栏注入独立按钮"
     assert "HealthModuleActionsView()" in content
-    assert "FootprintsModuleActionsView()" in content
+    for name in ("Host/AppMain.swift", "Sources/IntegratedModules.swift", "Sources/WorkspaceViews.swift",
+                 "Sources/WorkspaceContentView.swift", "Sources/WorkspaceNavigation.swift", "Sources/Models.swift"):
+        source = read(name).lower()
+        assert all(token not in source for token in ("footprints", "gaozuji", "gaoxingcheng", "旅行列车", "记下足迹")), name
     assert "PlaygroundBackBar" not in content, "乐园应共用晨光次级导航，而非另一条横条"
 
     assert "showingSleepEditor" in today, "今天需要直接打开睡眠记录编辑器"

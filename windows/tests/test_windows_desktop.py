@@ -10,12 +10,11 @@ from xml.etree import ElementTree
 
 import pytest
 
-from gaojiezou.desktop import DISPLAY_GUID, BackgroundRhythm, DesktopInstance, MSG_POWER, MSG_SESSION, WindowsDesktop, route_index
-from gaojiezou.footprints import search_cities
+from gaojiezou.desktop import DISPLAY_GUID, BackgroundRhythm, DesktopInstance, MSG_POWER, MSG_SESSION, WindowsDesktop, open_window, route_index
 from gaojiezou.notifications import ToastResult, habit_toast_xml
 from gaojiezou.store import RhythmStore
 from gaojiezou.web import RhythmServer
-from gaojiezou.widgets import footprint_widget_data, health_widget_data, log_widget_health, month_segments, project_widget_map, widget_data
+from gaojiezou.widgets import OPEN_TARGETS, TABS, health_widget_data, log_widget_health, month_segments, widget_data
 
 
 def new_server(tmp_path):
@@ -132,15 +131,15 @@ def test_widgets_use_live_focus_last_night_goals_and_month_lanes(tmp_path):
     rows = month_segments(week, data["events"], 1)
     assert rows[0][:4] == (4, 5, 0, "Two days")
     assert route_index("gaojiezou://longGoals") > 0
-    assert route_index("gaozuji://train") == route_index("gaojiezou://footprints/train")
     assert route_index("gaojiankang://weight") == route_index("gaojiezou://health/weight")
     assert route_index("gaojiezou://health/overview") == route_index("gaojiezou://health")
-    assert route_index("gaojiezou://footprints/map") == route_index("gaojiezou://footprints")
     with pytest.raises(ValueError):
         route_index("gaojiezou://longGoals?unexpected=1")
 
 
-def test_integrated_widgets_write_real_health_and_use_visited_map_data(tmp_path):
+def test_five_desktop_widgets_keep_their_targets_and_write_real_health_data(tmp_path):
+    assert tuple(english for _, english in TABS) == ("Today", "Month", "Goals", "Health", "Events")
+    assert tuple(route for route, _ in OPEN_TARGETS) == ("today", "today", "longGoals", "health", "health/events")
     server, clock = new_server(tmp_path)
     store = server.store
     health = health_widget_data(store, 3)
@@ -152,13 +151,19 @@ def test_integrated_widgets_write_real_health_and_use_visited_map_data(tmp_path)
     log_widget_health(store, event_type)
     assert health_widget_data(store, 4, event_type)["days"][clock.now.day - 1] == 1
     assert store.health.state["events"][-1]["source"] == "widget"
-    city = search_cities("Beijing")[0]
-    store.footprints.save_visit({"cityID": city["id"], "date": {"precision": "unknown"}}, clock.now)
-    store.footprints.set_resident(city["id"], clock.now)
-    card = footprint_widget_data(store)
-    assert card["metrics"]["cities"] == 1 and card["cities"][0]["id"] == card["resident"]["id"]
-    x, y = project_widget_map(city["longitude"], city["latitude"])
-    assert x > 0 and y < 0
+
+
+def test_retired_routes_are_rejected_without_moving_the_remaining_native_slots(monkeypatch):
+    for uri in ("gaozuji://map", "gaozuji://train", "gaojiezou://footprints", "gaojiezou://footprints/trips",
+                "gaojiezou://footprints/timeline", "gaojiezou://footprints/resident-city", "gaojiezou://footprints/train"):
+        with pytest.raises(ValueError):
+            route_index(uri)
+    assert [route_index(f"gaojiezou://{page}") for page in ("farm", "pasture", "fishing", "today")] == [23, 24, 25, 26]
+    opened = []
+    monkeypatch.setattr("webbrowser.open", opened.append)
+    for old_slot in range(18, 23):
+        assert not open_window("http://127.0.0.1:1", old_slot)
+    assert not opened
 
 
 @pytest.mark.skipif(sys.platform != "win32", reason="Needs the Windows message loop")
@@ -269,8 +274,11 @@ def test_a_single_browser_receives_deep_links_only_when_the_window_is_reused(tmp
         assert server.window_revision == 0
         desktop._show_main(route_index("gaojiezou://today"))
         assert server.window_update(0) == {"revision": 1, "route": "gaojiezou://today", "exiting": False}
-        desktop._show_main(route_index("gaojiezou://footprints/train"))
-        assert server.window_update(1) == {"revision": 2, "route": "gaojiezou://footprints/train", "exiting": False}
+        for old_slot in range(18, 23):
+            desktop._show_main(old_slot)
+        assert len(urls) == 3 and server.window_revision == 1
+        desktop._show_main(route_index("gaojiezou://farm"))
+        assert server.window_update(1) == {"revision": 2, "route": "gaojiezou://farm", "exiting": False}
         server.request_exit()
         assert server.window_update(2)["exiting"]
     finally:

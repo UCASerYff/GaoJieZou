@@ -50,16 +50,14 @@
       ["pasture","牧场","paw","PastureGameSceneV15",lib().pastureAnimals.length+t(" 只牲畜"," animals")],
       ["fishing","渔场","fish","FishingGameSceneV15",Object.keys(lib().fishCaught).length+t(" 种鱼已发现"," fish species found")],
       ["aquarium","水族馆","water","AquariumPanoramaV352",lib().aquariumFish.length+t(" 条鱼"," fish")],
-      ["island","荒岛生活","tree","IslandSceneArt",t("建造与物资","Buildings and supplies")],
-      ["train","旅行列车","train","",t("车厢与行程","Carriages and routes")]
+      ["island","荒岛生活","tree","IslandSceneArt",t("建造与物资","Buildings and supplies")]
     ];
     const totals = '<div class="row stage-stats">'+chip("coin",coins(lib().coins))+
       chip("fish",lib().bait+t(" 个鱼饵"," bait"))+"</div>";
     return shell(header(t("乐园"),"",totals) + '<div class="grid game-index">' +
       info.map(([id,title,name,image,status]) => '<button type="button" class="card game-entry"'+
         (id==="aquarium"?' data-action="estate:open-aquarium"':' data-go="playground/'+id+'"')+'>'+
-        (image ? '<img class="game-entry-art" src="'+asset(image)+'" alt="">' :
-          '<div class="game-entry-icon-cover">'+icon(name)+"</div>")+
+        '<img class="game-entry-art" src="'+asset(image)+'" alt="">'+
         '<span class="game-entry-body"><span class="game-entry-title"><span class="game-entry-label">'+icon(name)+L(title)+'</span>'+
         icon("right","muted")+'</span><span class="game-entry-status">'+esc(status)+"</span></span></button>").join("") + "</div>");
   }

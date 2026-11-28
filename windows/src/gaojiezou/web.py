@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-import base64
-import binascii
 import json
 import mimetypes
 import secrets
@@ -13,8 +11,6 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
 from gaojiezou.errors import AppError
-from gaojiezou.footprints import search_cities
-from gaojiezou.heic import HEIF_MIME, heif_preview
 from gaojiezou.resources import artwork, asset_dir, english_strings
 from gaojiezou.review import weekly_review
 from gaojiezou.store import RhythmStore, focus_csv, habit_csv, sleep_csv
@@ -118,31 +114,6 @@ class Handler(BaseHTTPRequestHandler):
             except AppError as exc:
                 self._json({"error": exc.message, "code": exc.code}, 400 if exc.code == "invalid" else 409)
             return
-        if parsed.path == "/api/cities":
-            if not self._authorized():
-                return
-            params = parse_qs(parsed.query)
-            query = params.get("q", [""])[0]
-            country = params.get("country", [None])[0]
-            with self.server.lock:
-                store = self.server.store.footprints
-                cities = store.search(query, country) if store.journal is not None else search_cities(query)
-            self._json({"cities": cities})
-            return
-        if parsed.path == "/api/footprints/photo":
-            if not self._authorized():
-                return
-            params = parse_qs(parsed.query)
-            photo_id = params.get("id", [""])[0]
-            try:
-                with self.server.lock:
-                    content, mime = self.server.store.footprints.photo(photo_id)
-                if params.get("preview", [""])[0] == "1" and mime in HEIF_MIME:
-                    content, mime = heif_preview(content), "image/png"
-                self._bytes(content, mime)
-            except AppError as exc:
-                self._json({"error": exc.message, "code": exc.code}, 422 if exc.code in {"codec", "invalid"} else 404)
-            return
         if parsed.path == "/localization/en.json":
             self._json(english_strings())
             return
@@ -172,27 +143,9 @@ class Handler(BaseHTTPRequestHandler):
                     f"Library status: {store.status}",
                     f"Shared sleep: {'available' if store.sleep.available else 'unavailable'}",
                     f"Health: {'available' if store.health.state is not None else 'unavailable'}",
-                    f"Footprints: {'available' if store.footprints.journal is not None else 'unavailable'}",
                     f"Desktop integration: {'active' if self.server.desktop is not None else 'unavailable'}",
                 ]
             self._bytes(("\r\n".join(lines) + "\r\n").encode("utf-8"), "text/plain; charset=utf-8")
-            return
-        if parsed.path in {"/api/export/footprints.csv", "/api/export/footprints.json"}:
-            if not self._authorized():
-                return
-            try:
-                with self.server.lock:
-                    store = self.server.store
-                    _need_footprints(store)
-                    if parsed.path.endswith(".csv"):
-                        content = store.footprints.export_csv()
-                        mime = "text/csv; charset=utf-8"
-                    else:
-                        content = store.footprints.export_json()
-                        mime = "application/json; charset=utf-8"
-                self._bytes(content.encode("utf-8"), mime)
-            except AppError as exc:
-                self._json({"error": exc.message, "code": exc.code}, 400)
             return
         if parsed.path == "/api/health/export.zip":
             if not self._authorized():
@@ -218,16 +171,6 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self) -> None:
         parsed = urlparse(self.path)
         if not self._authorized():
-            return
-        if parsed.path == "/api/footprints/photo/preview":
-            try:
-                payload = self._body()
-                content = base64.b64decode(payload.get("contentBase64", ""), validate=True)
-                self._bytes(heif_preview(content), "image/png")
-            except AppError as exc:
-                self._json({"error": exc.message, "code": exc.code}, 422)
-            except (TypeError, ValueError, binascii.Error):
-                self._json({"error": "照片上传数据无效。", "code": "invalid"}, 400)
             return
         if parsed.path == "/api/shutdown":
             try:
@@ -261,7 +204,7 @@ class Handler(BaseHTTPRequestHandler):
                 self._bytes(response, JSON_CONTENT_TYPE)
         except AppError as exc:
             self._json({"ok": False, "error": exc.message, "code": exc.code}, 400)
-        except (KeyError, ValueError, TypeError, OverflowError, binascii.Error):
+        except (KeyError, ValueError, TypeError, OverflowError):
             self._json({"ok": False, "error": "请检查输入的内容和格式。", "code": "invalid"}, 400)
         except OSError:
             self._json({"ok": False, "error": "无法写入本地资料。", "code": "storage"}, 500)
@@ -492,64 +435,12 @@ def dispatch(store: RhythmStore, path: str, payload: dict):
     if path == "/api/health/island/visit":
         _need_health(store)
         return store.health.visit_island(store.now())
-    if path == "/api/footprints/visit":
-        _need_footprints(store)
-        return store.footprints.save_visit(payload, store.now())
-    if path == "/api/footprints/trip":
-        _need_footprints(store)
-        return store.footprints.save_trip(payload, store.now())
-    if path == "/api/footprints/visit/delete":
-        _need_footprints(store)
-        return store.footprints.delete_visit(payload["id"], store.now())
-    if path == "/api/footprints/trip/delete":
-        _need_footprints(store)
-        return store.footprints.delete_trip(payload["id"], store.now())
-    if path == "/api/footprints/undo":
-        _need_footprints(store)
-        return store.footprints.undo(store.now())
-    if path == "/api/footprints/city":
-        _need_footprints(store)
-        return store.footprints.add_custom_city(payload, store.now())
-    if path == "/api/footprints/preferences":
-        _need_footprints(store)
-        return store.footprints.set_preferences(payload, store.now())
-    if path == "/api/footprints/resident":
-        _need_footprints(store)
-        store.footprints.set_resident(payload.get("cityID"), store.now())
-        return {"ok": True}
-    if path == "/api/footprints/train/depart":
-        _need_footprints(store)
-        return {"departed": store.footprints.depart(payload["destinationID"], store.now())}
-    if path == "/api/footprints/train/arrive":
-        _need_footprints(store)
-        return {"arrived": store.footprints.arrive(store.now())}
-    if path == "/api/footprints/train/upgrade":
-        _need_footprints(store)
-        return {"upgraded": store.footprints.upgrade_carriage(payload["carriage"])}
-    if path == "/api/footprints/train/route":
-        _need_footprints(store)
-        return store.footprints.set_train_route(payload.get("destinationID", ""), store.now())
-    if path == "/api/footprints/train/reorder":
-        _need_footprints(store)
-        return store.footprints.reorder_carriage(payload["carriage"], payload["slot"], store.now())
-    if path == "/api/footprints/train/sync":
-        _need_footprints(store)
-        return store.footprints.sync_train(store.now())
-    if path == "/api/footprints/photo":
-        _need_footprints(store)
-        content = base64.b64decode(payload.get("contentBase64") or "", validate=True)
-        return store.footprints.add_photo(payload["visitID"], payload.get("filename") or "photo.jpg", content, store.now())
     raise AppError("没有这个操作。", "invalid")
 
 
 def _need_health(store: RhythmStore) -> None:
     if store.health.state is None:
         raise AppError("健康库未打开。缺失时不会新建空库。", "missing")
-
-
-def _need_footprints(store: RhythmStore) -> None:
-    if store.footprints.journal is None:
-        raise AppError("足迹库未打开。缺失时不会新建空库。", "missing")
 
 
 def _manual_bounds(store: RhythmStore, payload: dict):
