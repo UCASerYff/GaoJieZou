@@ -27,3 +27,11 @@
 ## 验证范围
 
 运行 `python -B -m unittest discover -s Tests -p test_footprints_cleanup_gate.py` 检查合成门禁。样机只处理内存数据，覆盖批准与否决、Windows 未签名正式包的完整身份链及已存在的签名、Mac 原签名、v1/归档证据、冲突、回执与活跃库不一致、错账号或父级、链接、额外资料、源 SQLite/WAL/照片替换与核对后竞态。真实安装身份、排他窗口和安全删除需要各平台的实际实现与隔离验收。此仓库没有实机删除工具。尚存的实际旧目录要等上述证据齐备且用户明确执行。
+
+### Windows 只读证据核对
+
+`windows/tools/footprints_cleanup_guard.py` 是独立维护工具，直接运行只显示能力与未核验状态。显式 `--read-current-user` 才会从 Windows Known Folder 解析当前调用者的两端资料，核对源树、接收库和 v2 回执。参数不接受路径覆盖或删除选项。输出仅有状态码、数量和摘要。就算资料吻合，结果仍为 `eligibleForDeletion: false`。
+
+工具打开并固定本地 Windows 目录和文件句柄，拒绝重解析点、多个硬链接、旧树中的未知项与 NTFS 命名数据流。用原句柄二次核对身份和 SHA-256。SQLite 从内存字节镜像重建最后已提交 WAL 页，直接做 `quick_check` 并取旧表记录，无需在源打开 SQLite 或生成辅助文件。这里的读句柄允许其他进程写入，复核用来发现变化。正式执行仍需独立核对当前 SID 与源所有者、实际发布和安装证据、真实接收应用回读、两端退出及平台排他条件。[Windows 文件句柄](https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-createfilew) · [SQLite WAL 格式](https://www.sqlite.org/fileformat2.html#the_write_ahead_log)
+
+`python -B -m unittest discover -s Tests -p test_windows_footprints_cleanup_guard.py` 只创建合成目录，用真实 Windows 句柄和 SQLite/WAL 数据核对内容、拒绝竞态和不安全文件，并单独模拟受控清理。测试中的逐项删除仅作用于测试自己创建的隔离目录。
